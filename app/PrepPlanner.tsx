@@ -1,0 +1,455 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { HANIL_APRIL_DAILY, HANIL_APRIL_MEAL_SURVEY } from "../lib/hanil-april-2026";
+
+// 준비량 계산
+// ① 예상 식사 인원 = 계획 식수 − 원인별 결식 인원 (운동장, 저녁 매점, 외출·귀성)
+// ② 여유분 = z × 오차(σ). σ는 학생 개개인의 무작위 결식과 가정값이 틀릴 수 있는 정도를 합친 값
+// ③ 준비 인분 = 예상 식사 인원 + 여유분 (계획 식수를 넘지 않음)
+// ④ 선호도가 기준보다 낮은 끼니는 1인분 조리량을 줄임 (4월 잔반 분석에서 구한 값)
+
+type Meal = "아침" | "점심" | "저녁";
+const MEALS: Meal[] = ["아침", "점심", "저녁"];
+
+type Settings = {
+  basis: Record<Meal, number>; // 평일 계획 식수
+  weekendLunch: number; // 주말 점심 계획 식수
+  perGame: number; // 경기 1건당 밥을 거르는 인원
+  rainCancelMm: number; // 이만큼 비가 오면 경기 취소로 봄
+  storeSkipAt100: number; // 매점 지수 100일 때 저녁을 거르는 인원 (임시 가정값)
+  paramUncPct: number; // 가정값으로 센 결식 인원이 틀릴 수 있는 정도 (%)
+  shortRiskPct: number; // 모자랄 확률 (%)
+  prefRef: number; // 선호도 기준 (4월 평균)
+  gramsPerPoint: number; // 선호도 1점 낮을 때 1인 1끼에서 더 남는 양 (g)
+  servingG: number | null; // 1인분 무게 (g)
+};
+
+type DayInput = {
+  date: string;
+  lunchGames: number;
+  dinnerGames: number;
+  rain: number;
+  store: number;
+  away: number;
+  pref: Record<Meal, number | null>;
+};
+
+const Z: Record<string, number> = { "10": 1.282, "5": 1.645, "2": 2.054, "1": 2.326 };
+const DEFAULT_SETTINGS: Settings = {
+  basis: { 아침: 378, 점심: 420, 저녁: 378 },
+  weekendLunch: 378,
+  perGame: 20,
+  rainCancelMm: 5,
+  storeSkipAt100: 30,
+  paramUncPct: 30,
+  shortRiskPct: 5,
+  prefRef: 3.7,
+  gramsPerPoint: 95,
+  servingG: null,
+};
+const STORAGE_KEY = "geupsik-next-prep-v2";
+const APRIL_WASTE_KG = 4380;
+
+const num = (v: string, min = 0) => Math.max(min, Number(v) || 0);
+const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
+const dow = (s: string) => new Date(`${s}T00:00:00Z`).getUTCDay();
+const label = (s: string) => (s ? `${Number(s.slice(5, 7))}/${Number(s.slice(8, 10))} (${WEEK[dow(s)]})` : "");
+const isWeekend = (s: string) => !!s && (dow(s) === 0 || dow(s) === 6);
+const fmt = (n: number, d = 0) => n.toLocaleString("ko-KR", { maximumFractionDigits: d, minimumFractionDigits: d });
+
+type Row = {
+  meal: Meal;
+  basis: number;
+  game: number;
+  store: number;
+  away: number;
+  expected: number;
+  sigma: number;
+  buffer: number;
+  prepare: number;
+  diff: number;
+  pref: number | null;
+  cutG: number;
+  cutKg: number;
+};
+
+function calcMeal(meal: Meal, basis: number, games: number, rain: number, store: number, away: number, pref: number | null, s: Settings): Row {
+  const game = rain >= s.rainCancelMm ? 0 : games * s.perGame;
+  const storeSkip = meal === "저녁" ? Math.round((store / 100) * s.storeSkipAt100) : 0;
+  const expected = Math.max(0, basis - game - storeSkip - away);
+  const q = basis > 0 ? expected / basis : 1;
+  const sigma = Math.sqrt(basis * q * (1 - q) + ((s.paramUncPct / 100) * (game + storeSkip)) ** 2);
+  const z = Z[String(s.shortRiskPct)] ?? 1.645;
+  const prepare = Math.min(basis, Math.ceil(expected + z * sigma));
+  const gap = pref !== null && pref < s.prefRef ? s.prefRef - pref : 0;
+  const cutG = s.gramsPerPoint * gap;
+  return { meal, basis, game, store: storeSkip, away, expected, sigma, buffer: prepare - expected, prepare, diff: basis - prepare, pref, cutG, cutKg: (cutG * prepare) / 1000 };
+}
+
+const basisFor = (meal: Meal, date: string, s: Settings) => (meal === "점심" && isWeekend(date) ? s.weekendLunch : s.basis[meal]);
+
+function fromApril(date: string): DayInput | null {
+  const r = HANIL_APRIL_DAILY.find((d) => d.date === date);
+  if (!r) return null;
+  const p = HANIL_APRIL_MEAL_SURVEY[date] ?? [null, null, null];
+  return {
+    date,
+    lunchGames: r.lunchGame ? 1 : 0,
+    dinnerGames: r.dinnerGame ? 1 : 0,
+    rain: r.rain ?? 0,
+    store: r.store ?? 0,
+    away: 0,
+    pref: { 아침: p[0], 점심: p[1], 저녁: p[2] },
+  };
+}
+
+function aprilSummary(s: Settings) {
+  let plan = 0;
+  let prepare = 0;
+  let cutKg = 0;
+  let lowMeals = 0;
+  let meals = 0;
+  for (const r of HANIL_APRIL_DAILY.filter((d) => d.date.startsWith("2026-04"))) {
+    const p = HANIL_APRIL_MEAL_SURVEY[r.date] ?? [null, null, null];
+    MEALS.forEach((meal, i) => {
+      const planned = meal === "아침" ? s.basis.아침 : meal === "점심" ? r.plannedLunch : r.plannedDinner;
+      if (planned === null || planned === undefined) return;
+      const games = meal === "점심" ? (r.lunchGame ? 1 : 0) : meal === "저녁" ? (r.dinnerGame ? 1 : 0) : 0;
+      const row = calcMeal(meal, planned, games, r.rain ?? 0, r.store ?? 0, 0, p[i], s);
+      plan += row.basis;
+      prepare += row.prepare;
+      cutKg += row.cutKg;
+      meals += 1;
+      if (row.cutG > 0) lowMeals += 1;
+    });
+  }
+  return { plan, prepare, cut: plan - prepare, cutKg, lowMeals, meals };
+}
+
+export function PrepPlanner() {
+  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const [day, setDay] = useState<DayInput>(() => fromApril("2026-04-16")!);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    queueMicrotask(() => {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) setSettings({ ...DEFAULT_SETTINGS, ...JSON.parse(raw) });
+      } catch {}
+      setReady(true);
+    });
+  }, []);
+  useEffect(() => {
+    if (!ready) return;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    } catch {}
+  }, [settings, ready]);
+
+  const rows = MEALS.map((m) =>
+    calcMeal(m, basisFor(m, day.date, settings), m === "점심" ? day.lunchGames : m === "저녁" ? day.dinnerGames : 0, day.rain, day.store, day.away, day.pref[m], settings),
+  );
+  const totalPrepare = rows.reduce((a, r) => a + r.prepare, 0);
+  const totalBasis = rows.reduce((a, r) => a + r.basis, 0);
+  const rained = day.rain >= settings.rainCancelMm && day.lunchGames + day.dinnerGames > 0;
+  const april = useMemo(() => aprilSummary(settings), [settings]);
+  const z = Z[String(settings.shortRiskPct)] ?? 1.645;
+  const set = (patch: Partial<Settings>) => setSettings({ ...settings, ...patch });
+
+  return (
+    <>
+      <section className="card prep-card">
+        <div className="card-head">
+          <div>
+            <h2>준비할 날의 조건</h2>
+            <p>운동장 예약, 날씨, 매점, 외출 인원, 끼니별 메뉴 선호도를 넣으면 준비 인분과 조리량 조정이 바로 계산됩니다.</p>
+          </div>
+          <label className="prep-april">
+            4월 자료로 채우기
+            <select
+              value={HANIL_APRIL_DAILY.some((d) => d.date === day.date && d.date.startsWith("2026-04")) ? day.date : ""}
+              onChange={(e) => {
+                const next = fromApril(e.target.value);
+                if (next) setDay(next);
+              }}
+            >
+              <option value="">날짜 고르기</option>
+              {HANIL_APRIL_DAILY.filter((d) => d.date.startsWith("2026-04")).map((d) => (
+                <option key={d.date} value={d.date}>
+                  {label(d.date)}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="form-grid three">
+          <label>
+            날짜
+            <input type="date" value={day.date} onChange={(e) => setDay({ ...day, date: e.target.value })} />
+          </label>
+          <label>
+            점심 운동장 경기
+            <div className="suffix">
+              <input type="number" min={0} value={day.lunchGames} onChange={(e) => setDay({ ...day, lunchGames: num(e.target.value) })} />
+              <span>건</span>
+            </div>
+          </label>
+          <label>
+            저녁 운동장 경기
+            <div className="suffix">
+              <input type="number" min={0} value={day.dinnerGames} onChange={(e) => setDay({ ...day, dinnerGames: num(e.target.value) })} />
+              <span>건</span>
+            </div>
+          </label>
+          <label>
+            예상 강수량
+            <div className="suffix">
+              <input type="number" min={0} step="0.5" value={day.rain} onChange={(e) => setDay({ ...day, rain: num(e.target.value) })} />
+              <span>mm</span>
+            </div>
+          </label>
+          <label>
+            매점 지수 (평소 최고 = 100)
+            <input type="number" min={0} max={150} value={day.store} onChange={(e) => setDay({ ...day, store: num(e.target.value) })} />
+          </label>
+          <label>
+            귀성·외출·행사로 빠지는 인원
+            <div className="suffix">
+              <input type="number" min={0} value={day.away} onChange={(e) => setDay({ ...day, away: num(e.target.value) })} />
+              <span>명</span>
+            </div>
+          </label>
+        </div>
+        <div className="prep-prefs">
+          <p>끼니별 메뉴 선호도 (5점, 모르면 비워 두기)</p>
+          <div>
+            {MEALS.map((m) => (
+              <label key={m}>
+                {m}
+                <input
+                  type="number"
+                  min={1}
+                  max={5}
+                  step="0.1"
+                  value={day.pref[m] ?? ""}
+                  onChange={(e) => setDay({ ...day, pref: { ...day.pref, [m]: e.target.value === "" ? null : Math.min(5, num(e.target.value, 1)) } })}
+                />
+              </label>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="prep-result">
+        <div className="prep-head">
+          <p>{day.date ? label(day.date) : "날짜 미정"} 권장 준비량</p>
+          <strong>
+            하루 {fmt(totalPrepare)}인분
+            <small>학교 계획 {fmt(totalBasis)}인분보다 {fmt(totalBasis - totalPrepare)}인분 적게</small>
+          </strong>
+        </div>
+        <div className="prep-meals">
+          {rows.map((r) => (
+            <article key={r.meal}>
+              <p>{r.meal}</p>
+              <strong>
+                {fmt(r.prepare)}
+                <small>인분</small>
+              </strong>
+              <span className={r.diff > 0 ? "down" : ""}>{r.diff > 0 ? `계획 ${r.basis}보다 ${r.diff}인분 줄이기` : `계획 ${r.basis}인분 그대로`}</span>
+              {r.cutG > 0 && (
+                <em className="prep-cut">
+                  선호도 낮음: 1인분 {fmt(r.cutG)}g 덜 조리 (약 {fmt(r.cutKg, 1)}kg)
+                </em>
+              )}
+              {settings.servingG && r.diff > 0 && <em>인원 조정으로 음식 약 {fmt((r.diff * settings.servingG) / 1000, 1)}kg 덜 준비</em>}
+            </article>
+          ))}
+        </div>
+        {rained && <p className="prep-note">강수량이 {settings.rainCancelMm}mm 이상이라 운동장 경기는 취소된 것으로 계산했습니다.</p>}
+      </section>
+
+      <section className="card">
+        <div className="card-head">
+          <div>
+            <h2>계산 과정</h2>
+          </div>
+        </div>
+        <ol className="prep-steps">
+          <li>
+            <b>예상 식사 인원</b> = 계획 식수 − 운동장 경기 × {settings.perGame}명 (비 {settings.rainCancelMm}mm 이상이면 0) − 저녁 매점 결식 (매점 지수 ÷ 100 × {settings.storeSkipAt100}명) − 빠지는 인원
+          </li>
+          <li>
+            <b>오차(σ)</b> = √( 계획 식수 × 먹을 비율 × 안 먹을 비율 + (결식 인원 × {settings.paramUncPct}%)² ). 앞부분은 학생마다 그날 먹을지 말지가 달라지는 정도, 뒷부분은 20명·{settings.storeSkipAt100}명 같은 가정값이 틀릴 수 있는 정도입니다.
+          </li>
+          <li>
+            <b>준비 인분</b> = 예상 식사 인원 + {z.toFixed(2)} × σ (모자랄 확률 {settings.shortRiskPct}%). 계획 식수보다 많게는 잡지 않습니다.
+          </li>
+          <li>
+            <b>조리량 조정</b> = 선호도가 {settings.prefRef}보다 낮은 끼니는 1인분을 {settings.gramsPerPoint}g × (기준 − 선호도)만큼 덜 조리. 선호도가 낮은 반찬부터 줄입니다.
+          </li>
+        </ol>
+        <div className="waste-table-wrap">
+          <table className="waste-table prep-table">
+            <thead>
+              <tr>
+                <th>끼니</th>
+                <th>계획 식수</th>
+                <th>결식 (운동장 · 매점 · 외출)</th>
+                <th>예상 식사</th>
+                <th>오차 σ</th>
+                <th>여유분</th>
+                <th>준비</th>
+                <th>선호도</th>
+                <th>1인분 조정</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.meal}>
+                  <td>{r.meal}</td>
+                  <td>{r.basis}</td>
+                  <td>
+                    {r.game + r.store + r.away ? `−${r.game + r.store + r.away}` : "0"}
+                    <small className="prep-sub">
+                      {" "}
+                      ({r.game} · {r.store} · {r.away})
+                    </small>
+                  </td>
+                  <td>{r.expected}</td>
+                  <td>{fmt(r.sigma, 1)}</td>
+                  <td>+{r.buffer}</td>
+                  <td>
+                    <b>{r.prepare}</b>
+                  </td>
+                  <td>{r.pref === null ? "-" : r.pref.toFixed(1)}</td>
+                  <td>{r.cutG > 0 ? `−${fmt(r.cutG)}g` : "0"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="card">
+        <div className="card-head">
+          <div>
+            <h2>4월에 이 식을 썼다면</h2>
+            <p>4월 {april.meals}끼에 지금 계산 기준을 그대로 적용한 결과입니다. 아래 기준을 바꾸면 같이 바뀝니다.</p>
+          </div>
+        </div>
+        <div className="prep-april-grid">
+          <article>
+            <p>인원 조정</p>
+            <strong>{fmt(april.cut)}인분</strong>
+            <span>
+              계획 {fmt(april.plan)}인분의 {fmt((april.cut / Math.max(1, april.plan)) * 100, 1)}%
+              {settings.servingG ? ` · 약 ${fmt((april.cut * settings.servingG) / 1000)}kg` : ""}
+            </span>
+          </article>
+          <article>
+            <p>선호도 조리량 조정</p>
+            <strong>{fmt(april.cutKg)}kg</strong>
+            <span>
+              {april.lowMeals}끼 · 4월 잔반 {fmt(APRIL_WASTE_KG)}kg의 {fmt((april.cutKg / APRIL_WASTE_KG) * 100)}%
+            </span>
+          </article>
+        </div>
+        <p className="muted-copy">
+          인원 조정은 운동장·매점 가정값으로만 계산했고, 아침 결식은 자료가 없어 0명으로 봤습니다. 선호도 1점당 {settings.gramsPerPoint}g은 4월 잔반 13개 구간에서 구한 값이며 범위가 27~163g입니다. 4월 잔반은 1인 1끼 약 135g으로 경기도 평균 순수 잔반(151g)과 비슷해,
+          남는 음식 대부분은 먹고 남긴 음식일 가능성이 큽니다.
+        </p>
+      </section>
+
+      <section className="card">
+        <div className="card-head">
+          <div>
+            <h2>계산 기준</h2>
+            <p>학교에 맞게 바꿀 수 있습니다. 바꾼 값은 이 브라우저에 저장됩니다.</p>
+          </div>
+          <button className="ghost" type="button" onClick={() => setSettings(DEFAULT_SETTINGS)}>
+            처음 값으로
+          </button>
+        </div>
+        <div className="form-grid three">
+          {MEALS.map((m) => (
+            <label key={m}>
+              {m} 계획 식수
+              <div className="suffix">
+                <input type="number" min={0} value={settings.basis[m]} onChange={(e) => set({ basis: { ...settings.basis, [m]: num(e.target.value) } })} />
+                <span>명</span>
+              </div>
+            </label>
+          ))}
+          <label>
+            주말 점심 계획 식수
+            <div className="suffix">
+              <input type="number" min={0} value={settings.weekendLunch} onChange={(e) => set({ weekendLunch: num(e.target.value) })} />
+              <span>명</span>
+            </div>
+          </label>
+          <label>
+            경기 1건당 거르는 인원
+            <div className="suffix">
+              <input type="number" min={0} value={settings.perGame} onChange={(e) => set({ perGame: num(e.target.value) })} />
+              <span>명</span>
+            </div>
+          </label>
+          <label>
+            이만큼 비가 오면 경기 취소
+            <div className="suffix">
+              <input type="number" min={0} step="0.5" value={settings.rainCancelMm} onChange={(e) => set({ rainCancelMm: num(e.target.value) })} />
+              <span>mm</span>
+            </div>
+          </label>
+          <label>
+            매점 지수 100일 때 저녁 거르는 인원
+            <div className="suffix">
+              <input type="number" min={0} value={settings.storeSkipAt100} onChange={(e) => set({ storeSkipAt100: num(e.target.value) })} />
+              <span>명</span>
+            </div>
+          </label>
+          <label>
+            가정값이 틀릴 수 있는 정도
+            <div className="suffix">
+              <input type="number" min={0} max={100} value={settings.paramUncPct} onChange={(e) => set({ paramUncPct: num(e.target.value) })} />
+              <span>%</span>
+            </div>
+          </label>
+          <label>
+            모자랄 확률
+            <select value={String(settings.shortRiskPct)} onChange={(e) => set({ shortRiskPct: Number(e.target.value) })}>
+              <option value="10">10% (z = 1.28)</option>
+              <option value="5">5% (z = 1.65)</option>
+              <option value="2">2% (z = 2.05)</option>
+              <option value="1">1% (z = 2.33)</option>
+            </select>
+          </label>
+          <label>
+            선호도 기준
+            <input type="number" min={1} max={5} step="0.1" value={settings.prefRef} onChange={(e) => set({ prefRef: Math.min(5, num(e.target.value, 1)) })} />
+          </label>
+          <label>
+            선호도 1점당 1인분 조정량
+            <div className="suffix">
+              <input type="number" min={0} value={settings.gramsPerPoint} onChange={(e) => set({ gramsPerPoint: num(e.target.value) })} />
+              <span>g</span>
+            </div>
+          </label>
+          <label>
+            1인분 무게 (선택)
+            <div className="suffix">
+              <input type="number" min={0} value={settings.servingG ?? ""} onChange={(e) => set({ servingG: e.target.value === "" ? null : num(e.target.value) })} />
+              <span>g</span>
+            </div>
+          </label>
+        </div>
+        <p className="muted-copy">
+          계획 식수는 4월 식단표 값, 경기 1건당 20명은 팀이 정한 값, 매점 저녁 결식 {settings.storeSkipAt100}명은 임시 가정값입니다. 끼니별 실제 인원 기록이 30끼 이상 쌓이면 20명·{settings.storeSkipAt100}명은 실제 인원으로 다시 계산하고, 오차 σ는 (실제 인원 − 예상 인원)의
+          표준편차로 바꿉니다.
+        </p>
+      </section>
+    </>
+  );
+}
