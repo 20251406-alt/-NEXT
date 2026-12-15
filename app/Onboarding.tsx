@@ -71,9 +71,9 @@ export function Onboarding({
       </header>
       <form className="card onboarding-card" onSubmit={submit}>
         <span className="eyebrow">최초 로그인 학교 등록</span>
-        <h1>담당 학교를 등록해 주세요</h1>
+        <h1>팀원은 학교를 새로 등록하지 마세요</h1>
         <p>
-          등록을 완료하면 이 Google 계정은 해당 학교의 관리자 역할로 연결됩니다.
+          팀원은 관리자에게 가입 이메일을 알려 주세요. 관리자가 학교 설정에서 추가한 뒤 새로고침하세요. 처음 학교를 만드는 관리자만 아래 양식을 작성하세요.
           운영 모드에서는 다른 학교로 임의 전환할 수 없습니다.
         </p>
         <div className="profile-preview">

@@ -32,8 +32,11 @@ import {
 } from "../lib/supabase/live-service";
 import { Onboarding } from "./Onboarding";
 
+import { AddMember } from "./Team";
+import { PrepPlanner } from "./PrepPlanner";
+import { WastePrediction } from "./WastePrediction";
 const menuItems = [
-  "대시보드",
+  "대시보드", "준비량 계산", "잔반 분석",
   "급식 기록 입력",
   "식수 인원 예측",
   "맞춤 변수 관리",
@@ -43,7 +46,7 @@ const menuItems = [
   "학교 설정",
 ];
 const iconMap: Record<string, string> = {
-  대시보드: "▦",
+  대시보드: "▦", "준비량 계산":"◆", "잔반 분석":"◐",
   "급식 기록 입력": "＋",
   "식수 인원 예측": "⌁",
   "맞춤 변수 관리": "⚙",
@@ -317,6 +320,9 @@ export function LiveApp({
               </span>
             )}
           </div>
+          {view==="학교 설정" && <AddMember/>}
+          {view==="준비량 계산" && <PrepPlanner key={school.id} teamId={school.id}/>}
+          {view==="잔반 분석" && <WastePrediction key={school.id} teamId={school.id} school={school}/>}
           {view === "대시보드" && (
             <LiveDashboard school={school} meals={meals} shares={shares} />
           )}{" "}

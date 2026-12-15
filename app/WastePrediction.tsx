@@ -1,4 +1,5 @@
 "use client";
+import {useTeam} from "./Team";
 
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -42,10 +43,12 @@ function Tile({ label, value, sub, tone = "green" }: { label: string; value: str
   );
 }
 
-export function WastePrediction({ school }: { school: SchoolLike }) {
-  const [saved, setSaved] = useState<Saved>({});
+const EMPTY_SAVED: Saved={};
+export function WastePrediction({ school,teamId }: { school: SchoolLike;teamId?:string }) {
+  const {value:saved,set:setSaved,panel,loaded}=useTeam<Saved>(teamId,"waste",EMPTY_SAVED);
   const [ready, setReady] = useState(false);
   useEffect(() => {
+    if(teamId)return;
     queueMicrotask(() => {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
@@ -53,7 +56,7 @@ export function WastePrediction({ school }: { school: SchoolLike }) {
       } catch {}
       setReady(true);
     });
-  }, []);
+  }, [teamId,setSaved]);
   useEffect(() => {
     if (!ready) return;
     try {
@@ -75,10 +78,11 @@ export function WastePrediction({ school }: { school: SchoolLike }) {
     update((d) => ({ ...d, daily: HANIL_APRIL_DAILY.map((r) => ({ ...r, tags: [...r.tags] })), collections: HANIL_APRIL_COLLECTIONS.map((c) => ({ ...c })) }));
   };
 
-  if (!ready) return <section className="card"><p>잔반 자료를 불러오는 중입니다.</p></section>;
+  if(teamId&&!loaded)return panel;
+  if (!teamId&&!ready) return <section className="card"><p>잔반 자료를 불러오는 중입니다.</p></section>;
 
   return (
-    <>
+    <>{panel}
       <section className="card waste-intro">
         <div className="card-head">
           <div>
