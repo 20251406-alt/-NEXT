@@ -1,0 +1,47 @@
+.khome{width:min(1120px,92%);margin:auto;padding-bottom:60px;word-break:keep-all}
+.kbar,.kbar>div,.kintro,.kdays,.kmeals h2{display:flex;align-items:center;gap:12px}
+.kbar{padding:22px 0;border-bottom:1px solid #ccdcd5}
+.kbar>div{font-size:24px;font-weight:900;margin-right:auto;letter-spacing:-1px}
+.kbar i{width:44px;height:44px;background:url(/brand/geupsik-next-icon.png) center/contain no-repeat}
+.kbar button,.kdays button,.kfold>summary{font-size:20px;font-weight:750;border-radius:14px;padding:14px 24px;background:white;border:1px solid #b3cac0;color:#174937;min-height:56px}
+.kbar button:first-of-type{background:#e1f2e9}
+.kintro{justify-content:space-between;margin:clamp(24px,5vh,56px) 0 8px;flex-wrap:wrap}
+.kintro p,.knote{font-size:18px;color:#49675e;line-height:1.55}
+.kintro h1{font-size:clamp(32px,4vw,48px);font-weight:850;letter-spacing:-2px;line-height:1.3;margin-top:5px}
+.kdays{gap:4px;background:#e1ebe5;padding:5px;border-radius:18px}
+.kdays button{background:transparent;border:0;padding-inline:32px}
+.kdays button[aria-pressed=true]{background:#146346;color:white}
+.kmeals{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin:24px 0 30px}
+.kmeals article{background:#fff;border:1px solid #d4e3dc;box-shadow:0 5px 14px #153e2e08;border-radius:24px;padding:clamp(20px,2.6vw,36px)}
+.kmeals h2{font-size:28px;font-weight:800}
+.kmeals svg{color:#ae5b07;background:#fff1d5;border-radius:14px;width:50px;height:50px;padding:8px}
+.kmeals article:nth-child(2) svg{background:#ffe9dc;color:#bd4916}
+.kmeals article:last-child svg{background:#e9eaff;color:#46499f}
+.kmeals article>div{font-size:24px;font-weight:bold;margin:22px 0 16px;white-space:nowrap}
+.kmeals strong{font-size:clamp(56px,6.4vw,86px);line-height:1.12;letter-spacing:-3px;color:#116448}
+.kmeals p{border-top:1px solid #dce8e3;padding-top:18px;font-size:20px;color:#405f54}
+.kfold{margin-top:14px}
+.kfold>summary{display:flex;align-items:center;justify-content:space-between;cursor:pointer;min-height:64px}
+.kfold>summary:after{content:'＋';font-size:24px}
+.kfold[open]>summary:after{content:'−'}
+.kfold>summary:hover,.kbar button:hover{background:#cde9da}
+.kfold .card{margin-top:16px}
+.kfold label,.kfold input,.kfold select{font-size:18px}
+.kfold input,.kfold select{min-height:50px}
+.khome :focus-visible{outline:3px solid #296bbc;outline-offset:3px}
+@media(max-width:800px){
+.kbar{gap:6px;padding:12px 0}.kbar>div{font-size:18px;gap:4px}.kbar i{width:30px;height:30px}
+.kbar button,.kdays button{padding:10px 13px;font-size:17px;min-height:48px}
+.kintro{position:relative;margin-top:18px;display:block}.kdays{position:absolute;right:0;bottom:0;padding:3px}.kintro h1{font-size:28px;margin-top:14px;line-height:54px}
+.kintro p,.knote{font-size:16px}.kmeals{grid-template-columns:1fr;gap:10px;margin:14px 0}
+.kmeals article{display:grid;grid-template-columns:auto 1fr;align-items:center;border-radius:18px;padding:14px 18px}
+.kmeals h2{grid-row:span 2;font-size:22px;gap:8px}.kmeals svg{width:40px;height:40px}
+.kmeals article>div{font-size:18px;text-align:right;margin:0}.kmeals strong{font-size:48px}
+.kmeals p{border:none;text-align:right;font-size:16px;padding-top:2px}
+.kfold>summary{font-size:18px;padding:10px 16px;min-height:54px}
+}
+@media(max-width:380px){.kbar i{display:none}.kbar button,.kdays button{padding:8px}.kintro h1{font-size:23px}.kmeals article{padding:10px}.kmeals h2{font-size:19px}}
+.khistory{font-size:20px;padding-top:28px}
+.khistory h1{font-size:32px;font-weight:bold;margin-bottom:20px}
+.khistory button{padding:14px 20px;background:#116448;color:white;border-radius:14px;margin:18px 0}
+.khistory>div{display:flex;justify-content:space-between;flex-wrap:wrap;padding:20px 12px;gap:8px;border-bottom:1px solid #c9d9d2}

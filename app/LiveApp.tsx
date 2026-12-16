@@ -127,7 +127,7 @@ export function LiveApp({
   onContext: (c: LiveContext | null) => void;
   onExit: () => void;
 }) {
-  const [view, setView] = useState("대시보드");
+  const [view, setView] = useState("준비량 계산");
   const [mobileNav, setMobileNav] = useState(false);
   const [meals, setMeals] = useState<LiveMeal[]>([]);
   const [variables, setVariables] = useState<LiveVariable[]>([]);
@@ -205,6 +205,8 @@ export function LiveApp({
     setMobileNav(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
+  if(view==="준비량 계산") return <PrepPlanner key={school.id} teamId={school.id} kitchen={school.name} records={meals} syncing={loading}
+    open={action=>go(action==="기록"?"급식 기록 입력":"대시보드")}/>;
   return (
     <div className="app-shell live-shell">
       {notice && (
@@ -305,7 +307,7 @@ export function LiveApp({
           </div>
         </header>
         <main className="content">
-          <div className="page-head">
+          <button className="primary" onClick={()=>go("준비량 계산")}>← 준비량 보기</button><div className="page-head">
             <div>
               <span className="eyebrow">
                 {school.name} · {school.schoolCode}
@@ -321,7 +323,7 @@ export function LiveApp({
             )}
           </div>
           {view==="학교 설정" && <AddMember/>}
-          {view==="준비량 계산" && <PrepPlanner key={school.id} teamId={school.id}/>}
+
           {view==="잔반 분석" && <WastePrediction key={school.id} teamId={school.id} school={school}/>}
           {view === "대시보드" && (
             <LiveDashboard school={school} meals={meals} shares={shares} />

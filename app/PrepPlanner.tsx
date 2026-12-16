@@ -1,4 +1,5 @@
 "use client";
+import "./kitchen.css";
 import {useTeam} from "./Team";
 
 import { useEffect, useMemo, useState } from "react";
@@ -128,12 +129,24 @@ function aprilSummary(s: Settings) {
   return { plan, prepare, cut: plan - prepare, cutKg, lowMeals, meals };
 }
 
-export function PrepPlanner({teamId}:{teamId?:string}) {
+function koreanDate(offset=0){
+  return new Date(Date.now()+9*3600000+offset*86400000).toISOString().slice(0,10);
+}
+function blank(date:string):DayInput{
+  return {date,lunchGames:0,dinnerGames:0,rain:0,store:0,away:0,pref:{아침:null,점심:null,저녁:null}};
+}
+export function PrepPlanner({teamId,kitchen,open,records,syncing}:{records?:{id:string;date:string;mealTime:string;prepared:number;actual:number}[];syncing?:boolean;teamId?:string;kitchen?:string;open?:(action:string)=>void}) {
+  const [history,showHistory]=useState(false);
+  const [today,setToday]=useState(koreanDate);
+  useEffect(()=>{
+    const timer=setInterval(()=>setToday(koreanDate()),30000);
+    return ()=>clearInterval(timer);
+  },[]);
   const {value:settings,set:setSettings,panel,loaded}=useTeam<Settings>(teamId,"prep",DEFAULT_SETTINGS);
-  const [day, setDay] = useState<DayInput>(() => fromApril("2026-04-16")!);
+  const [day, setDay] = useState<DayInput>(() => blank(today));
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    if(teamId)return;
+    if(teamId||kitchen)return;
     queueMicrotask(() => {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
@@ -141,7 +154,7 @@ export function PrepPlanner({teamId}:{teamId?:string}) {
       } catch {}
       setReady(true);
     });
-  }, [teamId,setSettings]);
+  }, [teamId,setSettings,kitchen]);
   useEffect(() => {
     if (!ready) return;
     try {
@@ -159,9 +172,42 @@ export function PrepPlanner({teamId}:{teamId?:string}) {
   const z = Z[String(settings.shortRiskPct)] ?? 1.645;
   const set = (patch: Partial<Settings>) => setSettings({ ...settings, ...patch });
 
-  if(teamId&&!loaded)return panel;
+  const changed=JSON.stringify(day)!==JSON.stringify(blank(day.date));
+  const title=day.date===today?"오늘":day.date===koreanDate(1)?"내일":label(day.date);
+  const bar=kitchen && <div className="kbar">
+    <div><i aria-hidden="true"/>급식 NEXT</div>
+    <button aria-pressed={history} onClick={()=>showHistory(!history)}>{history?"준비량 보기":"급식 기록"}</button>
+    <button onClick={()=>open?.("관리")}>{teamId?"전체 메뉴":"로그인"}</button>
+  </div>;
+  if(teamId&&!loaded)return <main className="khome">{bar}{panel}</main>;
   return (
-    <>{panel}
+    <div className={kitchen?"khome":"kembed"}>
+      {bar}
+      {history && <section className="khistory">
+        <h1>급식 기록</h1>
+        {records ? <>
+          <button onClick={()=>open?.("기록")}>기록 입력·수정</button>
+          {!records.length && <p>{syncing?"불러오는 중…":"표시할 기록이 없습니다."}</p>}
+          {[...records].sort((a,b)=>b.date.localeCompare(a.date)).map(r=>
+            <div key={r.id}><b>{r.date} {r.mealTime}</b><span>준비 {r.prepared}인분 · 식사 {r.actual}명</span></div>)}
+        </> : <><p>학교 기록을 보려면 로그인해 주세요.</p><button onClick={()=>open?.("기록")}>학교 계정으로 로그인</button></>}
+      </section>}
+      <div hidden={history}>
+      <div className="kintro">
+        <div><p>{kitchen} {kitchen&&!teamId?"· 예시 화면":""}　{day.date.replaceAll("-",".")} ({WEEK[dow(day.date)]})</p>
+        <h1>{title} 준비량</h1></div>
+        <div className="kdays">{["오늘","내일"].map((t,i)=><button key={t} aria-pressed={title===t} onClick={()=>{if(title!==t)setDay(blank(koreanDate(i)))}}>{t}</button>)}</div>
+      </div>
+      <p className="knote">{changed?"입력 조건을 반영한 예상치입니다.":"기본 계획 기준입니다. 아래에서 외출 인원 등을 바꿀 수 있어요."}</p>
+      <div className="kmeals" aria-live="polite">{rows.map((r,i)=>
+        <article key={r.meal}>
+          <h2><svg width="36" height="36" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" aria-hidden="true">
+            {i===2?<path d="M27 19A12 12 0 0113 4a12 12 0 1014 15Z"/>:<><path d="M16 2v3M3 16h3M26 16h3M6 6l2 2M26 6l-2 2"/>{i===0?<path d="M9 21a7 7 0 0114 0M3 21h26M8 26h16"/>:<><circle cx="16" cy="16" r="7"/><path d="M16 27v3M6 26l2-2M24 24l2 2"/></>}</>}
+          </svg>{r.meal}</h2>
+          <div><strong>{fmt(r.prepare)}</strong> 인분</div>
+          <p>{r.diff ? "계획보다 "+fmt(r.diff)+"인분 적게":"계획대로 준비"}</p>
+        </article>)}</div>
+      <details className="kfold"><summary>인원·날씨 변경</summary>
       <section className="card prep-card">
         <div className="card-head">
           <div>
@@ -189,7 +235,7 @@ export function PrepPlanner({teamId}:{teamId?:string}) {
         <div className="form-grid three">
           <label>
             날짜
-            <input type="date" value={day.date} onChange={(e) => setDay({ ...day, date: e.target.value })} />
+            <input type="date" value={day.date} onChange={(e) => e.target.value && setDay(blank(e.target.value))} />
           </label>
           <label>
             점심 운동장 경기
@@ -244,6 +290,9 @@ export function PrepPlanner({teamId}:{teamId?:string}) {
         </div>
       </section>
 
+      <p className="knote">날짜를 바꾸면 입력 조건이 초기화됩니다.</p></details>
+      <details className="kfold"><summary>계산 내역과 기준</summary>
+      {panel}
       <section className="prep-result">
         <div className="prep-head">
           <p>{day.date ? label(day.date) : "날짜 미정"} 권장 준비량</p>
@@ -453,6 +502,8 @@ export function PrepPlanner({teamId}:{teamId?:string}) {
           표준편차로 바꿉니다.
         </p>
       </section>
-    </>
+      </details>
+      </div>
+    </div>
   );
 }

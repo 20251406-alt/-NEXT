@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { getSupabase, hasSupabaseConfig } from "../lib/supabase/client";
 import { loadContext, signInWithGoogle } from "../lib/supabase/live-service";
 import type { LiveContext } from "../lib/live-types";
+import { PrepPlanner } from "./PrepPlanner";
 import { LiveApp } from "./LiveApp";
 
 type Mode = "선택" | "데모" | "운영";
@@ -16,6 +17,7 @@ export function AuthEntry({ demo }: { demo: ReactNode }) {
   const [busy,setBusy]=useState(false);
   const [signup,setSignup]=useState(false);
   const [notice,setNotice]=useState("");
+  const [access,openAccess]=useState("");
   const configured = hasSupabaseConfig();
 
   useEffect(() => {
@@ -23,7 +25,7 @@ export function AuthEntry({ demo }: { demo: ReactNode }) {
     queueMicrotask(() => {
       const saved =
         (localStorage.getItem("geupsik-next-mode") as Mode | null) || "선택";
-      setMode(saved);
+      setMode(saved==="데모"?"선택":saved);
       if (saved !== "운영" || !configured) {
         setLoading(false);
         return;
@@ -91,6 +93,7 @@ export function AuthEntry({ demo }: { demo: ReactNode }) {
         onExit={() => choose("선택")}
       />
     );
+  if(!access && !error) return <PrepPlanner kitchen="한일고등학교" open={openAccess}/>;
   return (
     <main className="auth-screen">
       <section className="auth-hero">
@@ -121,7 +124,7 @@ export function AuthEntry({ demo }: { demo: ReactNode }) {
       </section>
       <section className="auth-panel">
         <div className="logo auth-logo">N</div>
-        <h2>학교 담당자 시작하기</h2>
+        <button className="ghost" onClick={()=>{openAccess("");setError("")}}>← 준비량 보기</button><h2>{access==="기록"?"급식 기록 확인":"학교 담당자 로그인"}</h2>
         <p>같은 학교로 연결한 계정끼리 급식 기록을 공유합니다.</p>
         {configured && <form style={{display:"grid",gap:12,width:"100%"}} onSubmit={async e=>{
           e.preventDefault();
