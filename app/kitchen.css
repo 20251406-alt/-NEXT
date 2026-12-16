@@ -65,3 +65,14 @@
 .kintro h1{font-size:21px}
 .kmeals strong{font-size:36px}
 }
+
+.kintro .kidentity{font-size:16px;margin-bottom:6px}
+.kidentity b{display:inline-block;padding:3px 10px;border-radius:8px;background:#e3ebf2;color:#304c67;margin-right:8px}
+.kidentity [data-mode="example"]{color:#704700;background:#ffedaa}
+.kidentity [data-mode="school"]{color:#095439;background:#cdf4df}
+.kmeals article .kreason{color:#425e55;font-size:16px;line-height:1.45;overflow-wrap:anywhere}
+@media(max-width:800px){
+.kintro .kidentity,.kmeals article .kreason{font-size:14px}
+.khome .kintro{margin-top:16px}
+.kmeals article .kreason{text-align:left}
+}

@@ -2,6 +2,7 @@
 import {GuideButton} from "./GuideButton";
 import "./kitchen.css";
 import {QuickMeal,type Entry} from "./QuickMeal";
+import {kitchenMode,reason} from "../lib/kitchen-mode";
 import {fit} from "../lib/meal-fit";
 import {useTeam} from "./Team";
 
@@ -145,19 +146,20 @@ export function PrepPlanner({practice,teamId,kitchen,open,records,syncing,save}:
   const {value:settings,set:setSettings,panel,loaded}=useTeam<Settings>(teamId,"prep",DEFAULT_SETTINGS);
   const [selected,pick]=useState("내일");
   const date=selected==="내일"?koreanDate(1):selected==="오늘"?today:selected;
-  const key="meal-forecast-v1:"+(teamId??(kitchen?"example":"demo"));
+  const mode=kitchenMode(teamId,kitchen,practice);
+  const key=mode.key;
   const [calendar,update]=useState<Calendar>({});
   const [saved,status]=useState("");
   useEffect(()=>{queueMicrotask(()=>{
-    if(practice)return;
+    if(!key)return;
     try{update(JSON.parse(localStorage.getItem(key)??"{}")??{});}
     catch{status("기기 저장소를 읽지 못했습니다.");}
-  })},[key,practice]);
+  })},[key]);
   const input=calendar[date]??{};
   const change=(patch:Conditions,reset=false)=>{
     const next={...calendar,[date]:reset?{}:{...input,...patch}};
     update(next);
-    if(practice){status("연습 중 · 저장되지 않아요");return;}
+    if(!key){status(mode.info);return;}
     try{localStorage.setItem(key,JSON.stringify(next));status("이 브라우저에 저장됨");}
     catch{status("저장 실패 · 현재 화면에서만 반영됩니다.");}
   };
@@ -249,7 +251,9 @@ export function PrepPlanner({practice,teamId,kitchen,open,records,syncing,save}:
       </section>}
       <div hidden={history}>
       <div className="kintro">
-        <div><p>{kitchen} {practice?"· 연습용":kitchen&&!teamId?"· 시범 예측":""}　{day.date.replaceAll("-",".")} ({WEEK[dow(day.date)]})</p>
+        <div><p className="kidentity"><b data-mode={mode.mode}>{mode.badge}</b>
+          {practice?mode.info:teamId?(kitchen??"우리 학교")+" · 예측값 · 실제 식수 기록이 아닙니다":kitchen?kitchen+" · 시범 예측 · 실제 학교 기록이 아닙니다":"데모 화면 · 입력값은 이 브라우저에만 저장됩니다"}</p>
+          <p>{day.date.replaceAll("-",".")} ({WEEK[dow(day.date)]})</p>
         <h1>{title} 식수 예측</h1></div>
         <div className="kdays">{["오늘","내일"].map(t=><button data-tour={t} key={t} aria-pressed={title===t} onClick={()=>{pick(t);status("")}}>{t}</button>)}</div>
       </div>
@@ -261,7 +265,7 @@ export function PrepPlanner({practice,teamId,kitchen,open,records,syncing,save}:
           </svg>{r.meal}</h2>
           <div><strong>{fmt(r.expected)}</strong> 명 예상</div>
           <p><b>준비 {fmt(r.prepare)}인분</b> · 여유 {fmt(r.buffer)}인분</p>
-          <small style={{fontSize:16,color:"#49675e"}}>{!r.basis?"급식 없음":models[i].rate!==null?"실측 "+models[i].n+"건 반영":r.meal==="아침"&&input.아침===undefined?"결식 정보 없음 · 계획 인원":`계획 ${r.basis}명 중 ${r.basis-r.expected}명 제외`}</small>
+          <small className="kreason">{reason(r,r.meal==="아침"&&input.아침===undefined,models[i].rate===null?0:models[i].n)}</small>
         </article>)}</div>
       <details className="kfold"><summary data-tour="weather">날씨·학사일정·식단 {hanil?(input.rain!==undefined?" · 직접 입력":auto?.rain!=null?" · 강수 "+auto.rain+"mm":auto?" · 예보 없음":" · 조회 중"):""}</summary>
         <section className="card prep-card">
@@ -276,7 +280,7 @@ export function PrepPlanner({practice,teamId,kitchen,open,records,syncing,save}:
       <details className="kfold"><summary data-tour="conditions">일정·현재 정보 입력</summary>
         <section className="card prep-card">
           <h2>{label(date)} 급식 조건</h2>
-          <p>빈칸은 자동 추정, 0은 없음입니다. {practice?"연습 입력은 저장하지 않습니다.":"날짜별로 이 브라우저에만 저장됩니다."}</p>
+          <p>빈칸은 자동 추정, 0은 없음입니다. {mode.info}</p>
           <div className="form-grid three">
             <label>급식 날짜<input type="date" value={date} onChange={e=>{if(e.target.value)pick(e.target.value);status("")}}/></label>
             <label>학사일정<select value={input.event??"auto"} onChange={e=>change({event:e.target.value==="auto"?undefined:e.target.value})}>
@@ -425,7 +429,7 @@ export function PrepPlanner({practice,teamId,kitchen,open,records,syncing,save}:
         <div className="card-head">
           <div>
             <h2>계산 기준</h2>
-            <p>학교에 맞게 바꿀 수 있습니다. {teamId?"학교 자료 저장을 눌러 공유하세요.":"바꾼 값은 이 브라우저에 저장됩니다."}</p>
+            <p>학교에 맞게 바꿀 수 있습니다. {!key?mode.info:teamId?"학교 자료 저장을 눌러 공유하세요.":"바꾼 값은 이 브라우저에 저장됩니다."}</p>
           </div>
           <button className="ghost" type="button" onClick={() => setSettings(DEFAULT_SETTINGS)}>
             처음 값으로
