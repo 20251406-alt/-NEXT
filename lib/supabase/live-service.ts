@@ -547,3 +547,15 @@ export async function updateSchool(school: LiveSchool) {
     .eq("id", school.id);
   if (error) throw error;
 }
+
+export async function quickMeal(schoolId:string,m:import("../../app/QuickMeal").Entry){
+  const db=required();
+  const {data:{user}}=await db.auth.getUser();
+  if(!user)throw Error("login");
+  const row={school_id:schoolId,meal_date:m.date,meal_time:mealToDb(m.mealTime)};
+  const check=await db.from("meal_records").select("id").match(row).limit(1);
+  if(check.error||check.data?.length)throw Error("duplicate or unavailable");
+  const {error}=await db.from("meal_records").insert({...row,created_by:user.id,
+    target_count:m.target,prepared_count:m.prepared,actual_count:m.actual,waste_kg:m.waste,menu_text:m.menu});
+  if(error)throw error;
+}
