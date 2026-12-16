@@ -1,4 +1,5 @@
 "use client";
+import {useTeam} from "./Team";
 
 import { useEffect, useMemo, useState } from "react";
 import { HANIL_APRIL_DAILY, HANIL_APRIL_MEAL_SURVEY } from "../lib/hanil-april-2026";
@@ -127,11 +128,12 @@ function aprilSummary(s: Settings) {
   return { plan, prepare, cut: plan - prepare, cutKg, lowMeals, meals };
 }
 
-export function PrepPlanner() {
-  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+export function PrepPlanner({teamId}:{teamId?:string}) {
+  const {value:settings,set:setSettings,panel,loaded}=useTeam<Settings>(teamId,"prep",DEFAULT_SETTINGS);
   const [day, setDay] = useState<DayInput>(() => fromApril("2026-04-16")!);
   const [ready, setReady] = useState(false);
   useEffect(() => {
+    if(teamId)return;
     queueMicrotask(() => {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
@@ -139,7 +141,7 @@ export function PrepPlanner() {
       } catch {}
       setReady(true);
     });
-  }, []);
+  }, [teamId,setSettings]);
   useEffect(() => {
     if (!ready) return;
     try {
@@ -157,8 +159,9 @@ export function PrepPlanner() {
   const z = Z[String(settings.shortRiskPct)] ?? 1.645;
   const set = (patch: Partial<Settings>) => setSettings({ ...settings, ...patch });
 
+  if(teamId&&!loaded)return panel;
   return (
-    <>
+    <>{panel}
       <section className="card prep-card">
         <div className="card-head">
           <div>
@@ -366,7 +369,7 @@ export function PrepPlanner() {
         <div className="card-head">
           <div>
             <h2>계산 기준</h2>
-            <p>학교에 맞게 바꿀 수 있습니다. 바꾼 값은 이 브라우저에 저장됩니다.</p>
+            <p>학교에 맞게 바꿀 수 있습니다. {teamId?"학교 자료 저장을 눌러 공유하세요.":"바꾼 값은 이 브라우저에 저장됩니다."}</p>
           </div>
           <button className="ghost" type="button" onClick={() => setSettings(DEFAULT_SETTINGS)}>
             처음 값으로

@@ -180,9 +180,10 @@ test("Google 로그인과 설정 누락 시 데모 대체 흐름을 제공한다
   assert.match(auth, /데모로 둘러보기/);
   assert.match(
     auth,
-    /Google 로그인을 사용하려면 Supabase 인증 설정이 필요합니다/,
+    /이메일 로그인을 사용하려면 Supabase 인증 설정이 필요합니다/,
   );
   assert.match(auth, /signInWithGoogle/);
+  assert.match(auth, /signInWithPassword/);
   assert.match(client, /detectSessionInUrl: true/);
 });
 
