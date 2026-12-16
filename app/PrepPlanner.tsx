@@ -1,4 +1,5 @@
 "use client";
+import {GuideButton} from "./GuideButton";
 import "./kitchen.css";
 import {QuickMeal,type Entry} from "./QuickMeal";
 import {fit} from "../lib/meal-fit";
@@ -134,7 +135,7 @@ function aprilSummary(s: Settings) {
 function koreanDate(offset=0){
   return new Date(Date.now()+9*3600000+offset*86400000).toISOString().slice(0,10);
 }
-export function PrepPlanner({teamId,kitchen,open,records,syncing,save}:{save?:(entry:Entry)=>Promise<void>;records?:{id:string;date:string;mealTime:string;prepared:number;actual:number;target:number;waste:number}[];syncing?:boolean;teamId?:string;kitchen?:string;open?:(action:string)=>void}) {
+export function PrepPlanner({practice,teamId,kitchen,open,records,syncing,save}:{practice?:boolean;save?:(entry:Entry)=>Promise<void>;records?:{id:string;date:string;mealTime:string;prepared:number;actual:number;target:number;waste:number}[];syncing?:boolean;teamId?:string;kitchen?:string;open?:(action:string)=>void}) {
   const [history,showHistory]=useState(false);
   const [today,setToday]=useState(koreanDate);
   useEffect(()=>{
@@ -148,13 +149,15 @@ export function PrepPlanner({teamId,kitchen,open,records,syncing,save}:{save?:(e
   const [calendar,update]=useState<Calendar>({});
   const [saved,status]=useState("");
   useEffect(()=>{queueMicrotask(()=>{
+    if(practice)return;
     try{update(JSON.parse(localStorage.getItem(key)??"{}")??{});}
     catch{status("기기 저장소를 읽지 못했습니다.");}
-  })},[key]);
+  })},[key,practice]);
   const input=calendar[date]??{};
   const change=(patch:Conditions,reset=false)=>{
     const next={...calendar,[date]:reset?{}:{...input,...patch}};
     update(next);
+    if(practice){status("연습 중 · 저장되지 않아요");return;}
     try{localStorage.setItem(key,JSON.stringify(next));status("이 브라우저에 저장됨");}
     catch{status("저장 실패 · 현재 화면에서만 반영됩니다.");}
   };
@@ -175,11 +178,11 @@ export function PrepPlanner({teamId,kitchen,open,records,syncing,save}:{save?:(e
   const day=forecast(date,{...input,rain:input.rain??auto?.rain,event:input.event??auto?.event},settings);
   const models=MEALS.map(m=>fit(records??[],m,date,today));
   const field=(name:Exclude<keyof Conditions,"event">,title:string,hint:string,max=999,step=1)=>
-    <label>{title}<input type="number" min={0} max={max} step={step} placeholder={hint} value={input[name]??""}
+    <label>{title}<input data-tour={name} type="number" min={0} max={max} step={step} placeholder={hint} value={input[name]??""}
       onChange={e=>change({[name]:e.target.value===""?undefined:Math.min(max,Number((Math.round(num(e.target.value)/step)*step).toFixed(1)))})}/></label>;
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    if(teamId||kitchen)return;
+    if(teamId||kitchen||practice)return;
     queueMicrotask(() => {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
@@ -187,7 +190,7 @@ export function PrepPlanner({teamId,kitchen,open,records,syncing,save}:{save?:(e
       } catch {}
       setReady(true);
     });
-  }, [teamId,setSettings,kitchen]);
+  }, [teamId,setSettings,kitchen,practice]);
   useEffect(() => {
     if (!ready) return;
     try {
@@ -227,8 +230,8 @@ export function PrepPlanner({teamId,kitchen,open,records,syncing,save}:{save?:(e
   const title=day.date===today?"오늘":day.date===koreanDate(1)?"내일":label(day.date);
   const bar=kitchen && <div className="kbar">
     <div><i aria-hidden="true"/>급식 NEXT</div>
-    <button aria-pressed={history} onClick={()=>showHistory(!history)}>{history?"준비량 보기":"급식 기록"}</button>
-    <button onClick={()=>open?.("관리")}>{teamId?"전체 메뉴":"로그인"}</button>
+    <button data-tour={history?"back":"history"} aria-pressed={history} onClick={()=>showHistory(!history)}>{history?"준비량 보기":"급식 기록"}</button>
+    {!practice&&<GuideButton topic={history?"급식 기록":"준비량 계산"} first/>}<button data-tour="manage" onClick={()=>open?.("관리")}>{teamId?"전체 메뉴":"로그인"}</button>
   </div>;
   if(teamId&&!loaded)return <main className="khome">{bar}{panel}</main>;
   return (
@@ -236,23 +239,23 @@ export function PrepPlanner({teamId,kitchen,open,records,syncing,save}:{save?:(e
       {bar}
       {history && <section className="khistory">
         <h1>급식 기록</h1>
-        {save&&records&&!syncing&&(date===today?<QuickMeal key={today} date={today} save={save} existing={records.filter(r=>r.date===today).map(r=>r.mealTime)} rows={rows.map((r,i)=>({...r,menu:auto?.menus?.[i+1]??""}))}/>:<button onClick={()=>pick("오늘")}>오늘 실측 간편 입력</button>)}
+        {save&&records&&!syncing&&(date===today?<QuickMeal practice={practice} key={today} date={today} save={save} existing={records.filter(r=>r.date===today).map(r=>r.mealTime)} rows={rows.map((r,i)=>({...r,menu:auto?.menus?.[i+1]??""}))}/>:<button data-tour="quick" onClick={()=>pick("오늘")}>오늘 실측 간편 입력</button>)}
         {records ? <>
-          <button onClick={()=>open?.("기록")}>기록 입력·수정</button>
+          <button data-tour="edit" onClick={()=>open?.("기록")}>기록 입력·수정</button>
           {!records.length && <p>{syncing?"불러오는 중…":"표시할 기록이 없습니다."}</p>}
           {[...records].sort((a,b)=>b.date.localeCompare(a.date)).map(r=>
-            <div key={r.id}><b>{r.date} {r.mealTime}</b><span>준비 {r.prepared}인분 · 식사 {r.actual}명 · 잔반 {r.waste}kg</span></div>)}
+            <div data-tour="saved" key={r.id}><b>{r.date} {r.mealTime}</b><span>준비 {r.prepared}인분 · 식사 {r.actual}명 · 잔반 {r.waste}kg</span></div>)}
         </> : <><p>학교 기록을 보려면 로그인해 주세요.</p><button onClick={()=>open?.("기록")}>학교 계정으로 로그인</button></>}
       </section>}
       <div hidden={history}>
       <div className="kintro">
-        <div><p>{kitchen} {kitchen&&!teamId?"· 시범 예측":""}　{day.date.replaceAll("-",".")} ({WEEK[dow(day.date)]})</p>
+        <div><p>{kitchen} {practice?"· 연습용":kitchen&&!teamId?"· 시범 예측":""}　{day.date.replaceAll("-",".")} ({WEEK[dow(day.date)]})</p>
         <h1>{title} 식수 예측</h1></div>
-        <div className="kdays">{["오늘","내일"].map(t=><button key={t} aria-pressed={title===t} onClick={()=>{pick(t);status("")}}>{t}</button>)}</div>
+        <div className="kdays">{["오늘","내일"].map(t=><button data-tour={t} key={t} aria-pressed={title===t} onClick={()=>{pick(t);status("")}}>{t}</button>)}</div>
       </div>
       <p className="knote">4월 {day.reference} {day.count}일 참고{changed?" · 직접 입력 반영":""} · {models.some(m=>m.rate!==null)?"일부 또는 전체 끼니에 실측 보정 적용":"실측 보정 전 추정치"}</p>
       <div className="kmeals" aria-live="polite">{rows.map((r,i)=>
-        <article key={r.meal}>
+        <article data-tour={r.meal+"결과"} key={r.meal}>
           <h2><svg width="36" height="36" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" aria-hidden="true">
             {i===2?<path d="M27 19A12 12 0 0113 4a12 12 0 1014 15Z"/>:<><path d="M16 2v3M3 16h3M26 16h3M6 6l2 2M26 6l-2 2"/>{i===0?<path d="M9 21a7 7 0 0114 0M3 21h26M8 26h16"/>:<><circle cx="16" cy="16" r="7"/><path d="M16 27v3M6 26l2-2M24 24l2 2"/></>}</>}
           </svg>{r.meal}</h2>
@@ -260,9 +263,9 @@ export function PrepPlanner({teamId,kitchen,open,records,syncing,save}:{save?:(e
           <p><b>준비 {fmt(r.prepare)}인분</b> · 여유 {fmt(r.buffer)}인분</p>
           <small style={{fontSize:16,color:"#49675e"}}>{!r.basis?"급식 없음":models[i].rate!==null?"실측 "+models[i].n+"건 반영":r.meal==="아침"&&input.아침===undefined?"결식 정보 없음 · 계획 인원":`계획 ${r.basis}명 중 ${r.basis-r.expected}명 제외`}</small>
         </article>)}</div>
-      <details className="kfold"><summary>날씨·학사일정·식단 {hanil?(input.rain!==undefined?" · 직접 입력":auto?.rain!=null?" · 강수 "+auto.rain+"mm":auto?" · 예보 없음":" · 조회 중"):""}</summary>
+      <details className="kfold"><summary data-tour="weather">날씨·학사일정·식단 {hanil?(input.rain!==undefined?" · 직접 입력":auto?.rain!=null?" · 강수 "+auto.rain+"mm":auto?" · 예보 없음":" · 조회 중"):""}</summary>
         <section className="card prep-card">
-          {hanil&&<><p>정안면 강수량: {input.rain??auto?.rain??"미확인"} {day.rain||auto?.rain===0||input.rain===0?"mm":""} · <a href="https://open-meteo.com/">Open-Meteo</a></p>
+          {hanil&&<><p data-tour="feed">정안면 강수량: {input.rain??auto?.rain??"미확인"} {day.rain||auto?.rain===0||input.rain===0?"mm":""} · <a href="https://open-meteo.com/">Open-Meteo</a></p>
           <p>나이스 일정: {auto?.schedule||"미확인"} · 적용: {(input.event??auto?.event)||"일반"}</p>
           {MEALS.map((m,i)=><p key={m}>{m} · {auto?.menus?.[i+1]||"식단 미확인"}</p>)}
           <p>식단은 확인용입니다. 조회되지 않아도 급식이 없는 것으로 처리하지 않습니다. 휴업·귀성은 계획 인원을 확인하세요.</p></>}
@@ -270,10 +273,10 @@ export function PrepPlanner({teamId,kitchen,open,records,syncing,save}:{save?:(e
           {MEALS.map((m,i)=><p key={m}>{m} · {models[i].n}건 · {models[i].mae===null?"검증 대기":"참여율 모형 평균 절대오차 "+fmt(models[i].mae!,1)+"명 ("+models[i].tests+"건)"}</p>)}
           <p>오늘과 예측일 이전의 실제 인원 1명~계획 인원 기록만 사용합니다. 같은 끼니의 중복 날짜는 제외합니다. 5건부터 최근 참여율을 기존 추정에 섞습니다. 오차는 각 날짜 이전 기록으로 계산한 참여율 모형 기준이며 최종 혼합 예측의 오차는 아닙니다.</p>
         </section></details>
-      <details className="kfold"><summary>일정·현재 정보 입력</summary>
+      <details className="kfold"><summary data-tour="conditions">일정·현재 정보 입력</summary>
         <section className="card prep-card">
           <h2>{label(date)} 급식 조건</h2>
-          <p>빈칸은 자동 추정, 0은 없음입니다. 날짜별로 이 브라우저에만 저장됩니다.</p>
+          <p>빈칸은 자동 추정, 0은 없음입니다. {practice?"연습 입력은 저장하지 않습니다.":"날짜별로 이 브라우저에만 저장됩니다."}</p>
           <div className="form-grid three">
             <label>급식 날짜<input type="date" value={date} onChange={e=>{if(e.target.value)pick(e.target.value);status("")}}/></label>
             <label>학사일정<select value={input.event??"auto"} onChange={e=>change({event:e.target.value==="auto"?undefined:e.target.value})}>
@@ -291,14 +294,14 @@ export function PrepPlanner({teamId,kitchen,open,records,syncing,save}:{save?:(e
             {field(m,m+" 빠질 인원 (명)","미확인 · 차감 없음",9999)}
             {field(`pref${m}`,m+" 메뉴 선호도 (배식량용)","선택 · 0~5점",5,0.1)}
           </div>)}
-          <button className="ghost" onClick={()=>change({},true)}>이 날짜 자동값으로 복원</button>
+          <button data-tour="reset" className="ghost" onClick={()=>change({},true)}>이 날짜 자동값으로 복원</button>
           <span role="status">{saved}</span>
         </section>
       </details>
-      <details className="kfold"><summary>계산 내역과 기준</summary>
+      <details className="kfold"><summary data-tour="math">계산 내역과 기준</summary>
       {panel}
       <section className="prep-result">
-        <div className="prep-head">
+        <div data-tour="total" className="prep-head">
           <p>{day.date ? label(day.date) : "날짜 미정"} 권장 준비량</p>
           <strong>
             하루 {fmt(totalPrepare)}인분
