@@ -51,8 +51,8 @@ function pilotStore(score:number|undefined,dinner:boolean){
   return (dinner?[7,10,13,16,20]:[3,5,7,9,10])[band];
 }
 const pilotDays:Calendar={
-  "2026-12-17":{lunchGames:1,pref점심:(4+2)/2,pref저녁:(4.5+5)/2},
-  "2026-12-18":{lunchGames:1,pref점심:(4.5+4)/2,pref저녁:(4+5)/2}
+  "2026-12-17":{lunchGames:1,dinnerGames:0,pref점심:(4+2)/2,pref저녁:(4.5+5)/2},
+  "2026-12-18":{lunchGames:1,dinnerGames:0,pref점심:(4.5+4)/2,pref저녁:(4+5)/2}
 };
 type Calendar = Record<string,Conditions>;
 function forecast(date:string, input:Conditions, settings:Settings){
@@ -288,7 +288,7 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
       {pilot&&today<="2026-12-18"&&<div className="kdays" style={{position:"static",width:"fit-content",margin:"12px auto"}}>
         {Object.keys(pilotDays).map(d=><button key={d} aria-pressed={date===d} onClick={()=>{pick(d);status("")}}>12/{d.slice(-2)} 시범</button>)}
       </div>}
-      {preset&&<p className="knote">점심 축구 {day.lunchGames}건 · 참고 매출 {input.store===undefined?"평소 같은 요일 기준":"직접 입력"} {day.store}% · 계획 인원은 미입력 시 4월 기준</p>}
+      {preset&&<p className="knote">점심 축구 {day.lunchGames}건 · 저녁 {day.dinnerGames}건 · 참고 매출 {input.store===undefined?"평소 같은 요일 기준":"직접 입력"} {day.store}% · 계획 인원은 미입력 시 4월 기준</p>}
       <p className="knote">4월 {day.reference} {day.count}일 참고{changed?" · 직접 입력 반영":""} · {models.some(m=>m.rate!==null)?"일부 또는 전체 끼니에 실측 보정 적용":"실측 보정 전 추정치"}</p>
       <div className="kmeals" aria-live="polite">{rows.map((r,i)=>
         <article style={preset&&i===0?{order:1}:undefined} data-tour={r.meal+"결과"} key={r.meal}>
