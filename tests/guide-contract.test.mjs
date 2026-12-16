@@ -8,6 +8,6 @@ test('all school menus have a lesson and each guided target exists',()=>{
  const menus=JSON.parse(source.match(/const menuItems = (\[[^\]]+\])/)[1].replace(/,\s*\]/,']'));
  for(const name of menus)assert.ok(lessons[name]?.length,name);
  const targets=new Set([...source.matchAll(/data-tour="([^"]+)"/g)].map(m=>m[1]));
- for(const name of ['내일','점심결과','점심','history','back'])targets.add(name);
+ for(const name of ['plan점심','plan저녁','점심근거','저녁결과','내일','점심결과','점심','history','back'])targets.add(name);
  for(const [id] of Object.values(lessons).flat())assert.ok(targets.has(id),id);
 });

@@ -23,6 +23,6 @@ export default function Practice({topic}:{topic:string}){
  case "잔반 분석":return <WastePrediction school={school} practice/>;
  case "식수 인원 예측":return <LivePrediction {...base} own={[meal]}/>;
  case "급식 기록 입력":return <LiveRecords {...base} meals={[example]} practice={edit}/>;
- default:return <PrepPlanner practice kitchen={school.name} records={rows} save={async r=>set([{...meal,...r}])}/>;
+ default:return <PrepPlanner practice pilot={process.env.NEXT_PUBLIC_MULTI_SCHOOL!=="true"} kitchen={school.name} records={rows} save={async r=>set([{...meal,...r}])}/>;
  }
 }

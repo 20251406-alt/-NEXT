@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import {GuideButton} from "./GuideButton";
 import { Records } from "./Records";
 import { isShareUsable } from "../lib/share-rules";
+import {HanilPilot} from "./HanilPilot";
 import { AuthEntry } from "./AuthEntry";
 import { WastePrediction } from "./WastePrediction";
 import { PrepPlanner } from "./PrepPlanner";
@@ -100,6 +101,7 @@ return <div className="app-shell">{toast&&<Toast text={toast}/>}<aside className
 }
 
 export default function Home(){
+ if(process.env.NEXT_PUBLIC_MULTI_SCHOOL!=="true")return <HanilPilot/>;
  return <AuthEntry demo={<DemoApp/>}/>;
 }
 function subtitle(v:string){return ({"한일고등학교":"우리 학교의 실제 급식 기록을 모아 다음 식수 인원을 예측합니다.","대시보드":"급식 운영 현황과 데이터 학습 상태를 한눈에 확인하세요.","급식 기록 입력":"날짜별 급식 조건과 결과를 저장하고 관리하세요.","식수 인원 예측":"비슷한 과거 사례를 바탕으로 필요한 식수 인원을 참고하세요.","준비량 계산":"내일 조건을 넣으면 끼니별로 몇 인분을 준비할지 알려 줍니다.","잔반 분석":"잔반 수거 기록으로 어떤 조건에서 잔반이 늘었는지 확인합니다.","맞춤 변수 관리":"우리 학교 급식 수요에 영향을 주는 고유 변수를 관리하세요.","외부 데이터":"비슷한 학교의 익명 급식 기록을 요청·승인받아 예측 자료를 늘립니다.","데이터 공유함":"보낸 요청과 받은 요청, 공유 권한을 관리하세요.","외부 데이터셋":"승인받은 익명 데이터를 자체 데이터와 분리해 관리하세요.","학교 설정":"학교 기본 정보와 급식 운영 정보를 수정하세요."} as Record<string,string>)[v]}

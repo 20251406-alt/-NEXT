@@ -19,7 +19,9 @@ with sync_playwright() as pw:
  p.goto('http://127.0.0.1:3445')
  d=p.locator('dialog')
  def btn(t):return d.get_by_role('button',name=t,exact=True)
- btn('사용법 배우기').click()
+ assert not p.get_by_text("로그인",exact=True).count()
+ p.locator('[data-first]').click()
+ btn('주요 기능 전체 배우기').click()
  def run(seq):
   for s in seq.split():
    c=p.locator('.gd-coach')
@@ -29,7 +31,7 @@ with sync_playwright() as pw:
    p.wait_for_function('id=>{const el=document.querySelector(".gd-surface [data-tour="+id+"]"); if(!el)return false;const r=el.getBoundingClientRect(),s=document.querySelector(".gd-spot").getBoundingClientRect(),b=document.querySelector(".gd-coach").getBoundingClientRect();return Math.abs(r.y-s.y-5)<2&&Math.abs(r.x-s.x-5)<4&&r.y>=0&&r.bottom<=innerHeight&&(b.bottom<=r.y||b.top>=r.bottom)&&b.bottom<=innerHeight+1&&b.top>=0}',arg=a[0])
    print(s,flush=True)
    n=c.locator('small').inner_text()
-   if a[0]=='점심':
+   if a[0]=='plan점심':
     t.fill('1')
     p.wait_for_timeout(400)
     assert c.locator('small').inner_text()==n and not c.locator('footer button.go').count()
@@ -38,27 +40,27 @@ with sync_playwright() as pw:
    else:t.click()
    p.wait_for_function('n=>document.querySelector(".gd-coach small")?.innerText!==n',arg=n)
  try:
-  run('내일 점심결과 weather feed conditions 점심=12 점심결과 reset math total history quick prepared=370 actual=350 waste=15 storeMeal saved back')
+  run('내일 plan점심=320 점심결과 점심근거 plan저녁=0 저녁결과 history quick prepared=370 actual=350 waste=15 storeMeal saved back')
   btn('시작하기').click()
-  assert not p.evaluate('Object.keys(localStorage).some(k=>k.includes("forecast"))')
+  assert not p.evaluate('Object.keys(localStorage).some(k=>k.includes("forecast")||k.includes("hanil-pilot"))')
   p.reload()
   p.locator('[data-first]').click()
   btn('주요 기능 전체 배우기').click()
-  run('내일 점심결과 weather')
+  run('내일 plan점심=320 점심결과')
   btn('이전').click()
-  run('weather feed')
+  run('점심결과')
   btn('건너뛰기').click()
-  run('점심=12')
+  run('plan저녁=0')
   btn('종료').click()
-  for name,seq in [('급식 기록 입력','modify recordMenu recordActual=365 update updated'),('대시보드','recent learning'),('학교 설정','schoolCount=410 commute'),('학교 등록','school=한일고 targets=420'),('비슷한 학교 찾기','request purpose close'),('식수 인원 예측','menu=쌀밥 predict range'),('외부 데이터셋','count expiry'),('데이터 공유함','sent received inbox'),('맞춤 변수 관리','newVariable variable=외출 description=인원'),('잔반 분석','period kg=330 memo=귀성 daily')]:
-   p.locator('[data-first]').click()
-   btn(name).click()
-   run(seq)
-   btn('시작하기').click()
   p.locator('[data-tour="오늘"]').click()
   assert p.locator('[data-tour="오늘"]').get_attribute("aria-pressed")=="true"
   p.locator('[data-tour="history"]').click()
-  assert p.get_by_text('학교 기록을 보려면 로그인해 주세요.').is_visible()
+  p.locator('[name=prepared]').fill("375")
+  p.locator('[name=actual]').fill("340")
+  p.locator('[data-tour=storeMeal]').click()
+  p.reload()
+  p.locator('[data-tour=history]').click()
+  assert "340명 · 잔반 미측정" in p.locator('[data-tour=saved]').inner_text()
   assert not writes,writes
   print('PASS')
  except:
