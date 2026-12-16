@@ -27,15 +27,30 @@ type Settings = {
   servingG: number | null; // 1인분 무게 (g)
 };
 
-type DayInput = {
-  date: string;
-  lunchGames: number;
-  dinnerGames: number;
-  rain: number;
-  store: number;
-  away: number;
-  pref: Record<Meal, number | null>;
-};
+type Conditions = Partial<Record<"lunchGames"|"dinnerGames"|"rain"|"store"|Meal| `plan${Meal}` | `pref${Meal}`,number>> & {event?:string};
+type Calendar = Record<string,Conditions>;
+function forecast(date:string, input:Conditions, settings:Settings){
+  const april=HANIL_APRIL_DAILY.filter(d=>d.date.startsWith("2026-04"));
+  const ordinary=april.filter(d=>!d.tags.length);
+  const same=ordinary.filter(d=>dow(d.date)===dow(date));
+  const regular=same.length?same:ordinary.filter(d=>isWeekend(d.date)===isWeekend(date));
+  const event=input.event;
+  const special=event?april.filter(d=>d.tags.includes(event)):[];
+  const sample=special.length?special:regular;
+  const avg=(values:number[])=>values.length?values.reduce((a,b)=>a+b,0)/values.length:0;
+  const stores=sample.flatMap(d=>d.store==null?[]:[d.store]);
+  const store=input.store??Math.round(avg(stores));
+  const rain=input.rain;
+  const games=(time:"lunch"|"dinner")=>{
+    const manual=input[time==="lunch"?"lunchGames":"dinnerGames"];
+    if(manual!==undefined)return manual;
+    const valid=sample.filter(d=>rain!==undefined||d.rain!=null);
+    return avg(valid.map(d=>Number(Boolean(time==="lunch"?d.lunchGame:d.dinnerGame) &&
+      (rain!==undefined||(d.rain??0)<settings.rainCancelMm))));
+  };
+  return {date,store,rain:rain??0,lunchGames:games("lunch"),dinnerGames:games("dinner"),
+    reference:special.length?event+" 일정":same.length?"같은 요일":"평일·주말 구분",count:sample.length};
+}
 
 const Z: Record<string, number> = { "10": 1.282, "5": 1.645, "2": 2.054, "1": 2.326 };
 const DEFAULT_SETTINGS: Settings = {
@@ -77,7 +92,7 @@ type Row = {
 };
 
 function calcMeal(meal: Meal, basis: number, games: number, rain: number, store: number, away: number, pref: number | null, s: Settings): Row {
-  const game = rain >= s.rainCancelMm ? 0 : games * s.perGame;
+  const game = rain >= s.rainCancelMm ? 0 : Math.round(games * s.perGame);
   const storeSkip = meal === "저녁" ? Math.round((store / 100) * s.storeSkipAt100) : 0;
   const expected = Math.max(0, basis - game - storeSkip - away);
   const q = basis > 0 ? expected / basis : 1;
@@ -90,21 +105,6 @@ function calcMeal(meal: Meal, basis: number, games: number, rain: number, store:
 }
 
 const basisFor = (meal: Meal, date: string, s: Settings) => (meal === "점심" && isWeekend(date) ? s.weekendLunch : s.basis[meal]);
-
-function fromApril(date: string): DayInput | null {
-  const r = HANIL_APRIL_DAILY.find((d) => d.date === date);
-  if (!r) return null;
-  const p = HANIL_APRIL_MEAL_SURVEY[date] ?? [null, null, null];
-  return {
-    date,
-    lunchGames: r.lunchGame ? 1 : 0,
-    dinnerGames: r.dinnerGame ? 1 : 0,
-    rain: r.rain ?? 0,
-    store: r.store ?? 0,
-    away: 0,
-    pref: { 아침: p[0], 점심: p[1], 저녁: p[2] },
-  };
-}
 
 function aprilSummary(s: Settings) {
   let plan = 0;
@@ -132,9 +132,6 @@ function aprilSummary(s: Settings) {
 function koreanDate(offset=0){
   return new Date(Date.now()+9*3600000+offset*86400000).toISOString().slice(0,10);
 }
-function blank(date:string):DayInput{
-  return {date,lunchGames:0,dinnerGames:0,rain:0,store:0,away:0,pref:{아침:null,점심:null,저녁:null}};
-}
 export function PrepPlanner({teamId,kitchen,open,records,syncing}:{records?:{id:string;date:string;mealTime:string;prepared:number;actual:number}[];syncing?:boolean;teamId?:string;kitchen?:string;open?:(action:string)=>void}) {
   const [history,showHistory]=useState(false);
   const [today,setToday]=useState(koreanDate);
@@ -143,7 +140,26 @@ export function PrepPlanner({teamId,kitchen,open,records,syncing}:{records?:{id:
     return ()=>clearInterval(timer);
   },[]);
   const {value:settings,set:setSettings,panel,loaded}=useTeam<Settings>(teamId,"prep",DEFAULT_SETTINGS);
-  const [day, setDay] = useState<DayInput>(() => blank(today));
+  const [selected,pick]=useState("내일");
+  const date=selected==="내일"?koreanDate(1):selected==="오늘"?today:selected;
+  const key="meal-forecast-v1:"+(teamId??(kitchen?"example":"demo"));
+  const [calendar,update]=useState<Calendar>({});
+  const [saved,status]=useState("");
+  useEffect(()=>{queueMicrotask(()=>{
+    try{update(JSON.parse(localStorage.getItem(key)??"{}")??{});}
+    catch{status("기기 저장소를 읽지 못했습니다.");}
+  })},[key]);
+  const input=calendar[date]??{};
+  const change=(patch:Conditions,reset=false)=>{
+    const next={...calendar,[date]:reset?{}:{...input,...patch}};
+    update(next);
+    try{localStorage.setItem(key,JSON.stringify(next));status("이 브라우저에 저장됨");}
+    catch{status("저장 실패 · 현재 화면에서만 반영됩니다.");}
+  };
+  const day=forecast(date,input,settings);
+  const field=(name:Exclude<keyof Conditions,"event">,title:string,hint:string,max=999,step=1)=>
+    <label>{title}<input type="number" min={0} max={max} step={step} placeholder={hint} value={input[name]??""}
+      onChange={e=>change({[name]:e.target.value===""?undefined:Math.min(max,Number((Math.round(num(e.target.value)/step)*step).toFixed(1)))})}/></label>;
   const [ready, setReady] = useState(false);
   useEffect(() => {
     if(teamId||kitchen)return;
@@ -162,9 +178,17 @@ export function PrepPlanner({teamId,kitchen,open,records,syncing}:{records?:{id:
     } catch {}
   }, [settings, ready]);
 
-  const rows = MEALS.map((m) =>
-    calcMeal(m, basisFor(m, day.date, settings), m === "점심" ? day.lunchGames : m === "저녁" ? day.dinnerGames : 0, day.rain, day.store, day.away, day.pref[m], settings),
-  );
+  const rows=MEALS.map(m=>{
+    const basis=input[`plan${m}`]??basisFor(m,date,settings);
+    const away=Math.min(basis,input[m]??0);
+    const games=m==="점심"?day.lunchGames:m==="저녁"?day.dinnerGames:0;
+    const row=calcMeal(m,basis,games,day.rain,day.store,away,input[`pref${m}`]??null,settings);
+    if(row.prepare>basis-away){
+      const prepare=basis-away;
+      return {...row,prepare,diff:basis-prepare,buffer:prepare-row.expected,cutKg:row.cutG*prepare/1000};
+    }
+    return row;
+  });
   const totalPrepare = rows.reduce((a, r) => a + r.prepare, 0);
   const totalBasis = rows.reduce((a, r) => a + r.basis, 0);
   const rained = day.rain >= settings.rainCancelMm && day.lunchGames + day.dinnerGames > 0;
@@ -172,7 +196,7 @@ export function PrepPlanner({teamId,kitchen,open,records,syncing}:{records?:{id:
   const z = Z[String(settings.shortRiskPct)] ?? 1.645;
   const set = (patch: Partial<Settings>) => setSettings({ ...settings, ...patch });
 
-  const changed=JSON.stringify(day)!==JSON.stringify(blank(day.date));
+  const changed=Object.values(input).some(v=>v!==undefined);
   const title=day.date===today?"오늘":day.date===koreanDate(1)?"내일":label(day.date);
   const bar=kitchen && <div className="kbar">
     <div><i aria-hidden="true"/>급식 NEXT</div>
@@ -194,103 +218,45 @@ export function PrepPlanner({teamId,kitchen,open,records,syncing}:{records?:{id:
       </section>}
       <div hidden={history}>
       <div className="kintro">
-        <div><p>{kitchen} {kitchen&&!teamId?"· 예시 화면":""}　{day.date.replaceAll("-",".")} ({WEEK[dow(day.date)]})</p>
-        <h1>{title} 준비량</h1></div>
-        <div className="kdays">{["오늘","내일"].map((t,i)=><button key={t} aria-pressed={title===t} onClick={()=>{if(title!==t)setDay(blank(koreanDate(i)))}}>{t}</button>)}</div>
+        <div><p>{kitchen} {kitchen&&!teamId?"· 시범 예측":""}　{day.date.replaceAll("-",".")} ({WEEK[dow(day.date)]})</p>
+        <h1>{title} 식수 예측</h1></div>
+        <div className="kdays">{["오늘","내일"].map(t=><button key={t} aria-pressed={title===t} onClick={()=>{pick(t);status("")}}>{t}</button>)}</div>
       </div>
-      <p className="knote">{changed?"입력 조건을 반영한 예상치입니다.":"기본 계획 기준입니다. 아래에서 외출 인원 등을 바꿀 수 있어요."}</p>
+      <p className="knote">4월 {day.reference} {day.count}일 참고{changed?" · 직접 입력 반영":""} · 실제 식수 자료가 없는 추정치입니다.</p>
       <div className="kmeals" aria-live="polite">{rows.map((r,i)=>
         <article key={r.meal}>
           <h2><svg width="36" height="36" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" aria-hidden="true">
             {i===2?<path d="M27 19A12 12 0 0113 4a12 12 0 1014 15Z"/>:<><path d="M16 2v3M3 16h3M26 16h3M6 6l2 2M26 6l-2 2"/>{i===0?<path d="M9 21a7 7 0 0114 0M3 21h26M8 26h16"/>:<><circle cx="16" cy="16" r="7"/><path d="M16 27v3M6 26l2-2M24 24l2 2"/></>}</>}
           </svg>{r.meal}</h2>
-          <div><strong>{fmt(r.prepare)}</strong> 인분</div>
-          <p>{r.diff ? "계획보다 "+fmt(r.diff)+"인분 적게":"계획대로 준비"}</p>
+          <div><strong>{fmt(r.expected)}</strong> 명 예상</div>
+          <p><b>준비 {fmt(r.prepare)}인분</b> · 여유 {fmt(r.buffer)}인분</p>
+          <small style={{fontSize:16,color:"#49675e"}}>{!r.basis?"급식 없음":r.meal==="아침"&&input.아침===undefined?"결식 정보 없음 · 계획 인원":`계획 ${r.basis}명 중 ${r.basis-r.expected}명 제외`}</small>
         </article>)}</div>
-      <details className="kfold"><summary>인원·날씨 변경</summary>
-      <section className="card prep-card">
-        <div className="card-head">
-          <div>
-            <h2>준비할 날의 조건</h2>
-            <p>운동장 예약, 날씨, 매점, 외출 인원, 끼니별 메뉴 선호도를 넣으면 준비 인분과 조리량 조정이 바로 계산됩니다.</p>
+      <details className="kfold"><summary>일정·현재 정보 입력</summary>
+        <section className="card prep-card">
+          <h2>{label(date)} 급식 조건</h2>
+          <p>빈칸은 자동 추정, 0은 없음입니다. 날짜별로 이 브라우저에만 저장됩니다.</p>
+          <div className="form-grid three">
+            <label>급식 날짜<input type="date" value={date} onChange={e=>{if(e.target.value)pick(e.target.value);status("")}}/></label>
+            <label>학사일정<select value={input.event??""} onChange={e=>change({event:e.target.value||undefined})}>
+              <option value="">일반 일정</option>{["시험","행사","귀성"].map(t=><option key={t}>{t}</option>)}
+            </select></label>
+            {field("rain","예상 강수량 (mm)","과거 경기일 강수 반영",1000,0.1)}
+            {field("lunchGames","점심 운동장 경기 (건)","과거 예약률 적용",20)}
+            {field("dinnerGames","저녁 운동장 경기 (건)","과거 예약률 적용",20)}
+            {field("store","예상 매점 매출 (최고 대비 %)","자동 "+day.store+"%",150)}
           </div>
-          <label className="prep-april">
-            4월 자료로 채우기
-            <select
-              value={HANIL_APRIL_DAILY.some((d) => d.date === day.date && d.date.startsWith("2026-04")) ? day.date : ""}
-              onChange={(e) => {
-                const next = fromApril(e.target.value);
-                if (next) setDay(next);
-              }}
-            >
-              <option value="">날짜 고르기</option>
-              {HANIL_APRIL_DAILY.filter((d) => d.date.startsWith("2026-04")).map((d) => (
-                <option key={d.date} value={d.date}>
-                  {label(d.date)}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <div className="form-grid three">
-          <label>
-            날짜
-            <input type="date" value={day.date} onChange={(e) => e.target.value && setDay(blank(e.target.value))} />
-          </label>
-          <label>
-            점심 운동장 경기
-            <div className="suffix">
-              <input type="number" min={0} value={day.lunchGames} onChange={(e) => setDay({ ...day, lunchGames: num(e.target.value) })} />
-              <span>건</span>
-            </div>
-          </label>
-          <label>
-            저녁 운동장 경기
-            <div className="suffix">
-              <input type="number" min={0} value={day.dinnerGames} onChange={(e) => setDay({ ...day, dinnerGames: num(e.target.value) })} />
-              <span>건</span>
-            </div>
-          </label>
-          <label>
-            예상 강수량
-            <div className="suffix">
-              <input type="number" min={0} step="0.5" value={day.rain} onChange={(e) => setDay({ ...day, rain: num(e.target.value) })} />
-              <span>mm</span>
-            </div>
-          </label>
-          <label>
-            매점 지수 (평소 최고 = 100)
-            <input type="number" min={0} max={150} value={day.store} onChange={(e) => setDay({ ...day, store: num(e.target.value) })} />
-          </label>
-          <label>
-            귀성·외출·행사로 빠지는 인원
-            <div className="suffix">
-              <input type="number" min={0} value={day.away} onChange={(e) => setDay({ ...day, away: num(e.target.value) })} />
-              <span>명</span>
-            </div>
-          </label>
-        </div>
-        <div className="prep-prefs">
-          <p>끼니별 메뉴 선호도 (5점, 모르면 비워 두기)</p>
-          <div>
-            {MEALS.map((m) => (
-              <label key={m}>
-                {m}
-                <input
-                  type="number"
-                  min={1}
-                  max={5}
-                  step="0.1"
-                  value={day.pref[m] ?? ""}
-                  onChange={(e) => setDay({ ...day, pref: { ...day.pref, [m]: e.target.value === "" ? null : Math.min(5, num(e.target.value, 1)) } })}
-                />
-              </label>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <p className="knote">날짜를 바꾸면 입력 조건이 초기화됩니다.</p></details>
+          <p>계산 기준: 점심 경기 {rows[1].game}명, 저녁 경기 {rows[2].game}명, 저녁 매점 {rows[2].store}명 차감. 실시간 예보·일정 연동은 없습니다.</p>
+          <p>외출·귀성·늦잠 등으로 빠질 인원만 입력하세요. 운동장·매점과 중복 제외하지 마세요. 급식이 없으면 계획을 0으로 설정하세요.</p>
+          {MEALS.map(m=><div className="form-grid three" key={m}>
+            {field(`plan${m}`,m+" 계획 (명)",String(basisFor(m,date,settings)),9999)}
+            {field(m,m+" 빠질 인원 (명)","미확인 · 차감 없음",9999)}
+            {field(`pref${m}`,m+" 메뉴 선호도 (배식량용)","선택 · 0~5점",5,0.1)}
+          </div>)}
+          <button className="ghost" onClick={()=>change({},true)}>이 날짜 자동값으로 복원</button>
+          <span role="status">{saved}</span>
+        </section>
+      </details>
       <details className="kfold"><summary>계산 내역과 기준</summary>
       {panel}
       <section className="prep-result">

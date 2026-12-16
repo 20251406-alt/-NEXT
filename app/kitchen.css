@@ -45,3 +45,23 @@
 .khistory h1{font-size:32px;font-weight:bold;margin-bottom:20px}
 .khistory button{padding:14px 20px;background:#116448;color:white;border-radius:14px;margin:18px 0}
 .khistory>div{display:flex;justify-content:space-between;flex-wrap:wrap;padding:20px 12px;gap:8px;border-bottom:1px solid #c9d9d2}
+.kmeals article>div{font-size:clamp(17px,1.6vw,22px)}
+.kmeals strong{font-size:clamp(46px,5vw,74px)}
+.kmeals article>small{display:block;margin-top:5px}
+.kfold .prep-card .form-grid{margin:18px 0}
+.kfold .prep-card p{font-size:17px;line-height:1.6;margin:10px 0}
+.kfold .prep-card input::placeholder{color:#556a61;opacity:1}
+@media(max-width:800px){
+.kmeals article>small{grid-column:1/-1;text-align:right}
+.kmeals article>div{font-size:16px}
+.kmeals strong{font-size:42px}
+.kmeals p{font-size:15px}
+.kintro h1{font-size:24px}
+}
+@media(max-width:420px){
+.kmeals article{padding:12px}
+.kmeals h2{font-size:19px}
+.kdays button{padding-inline:9px}
+.kintro h1{font-size:21px}
+.kmeals strong{font-size:36px}
+}
