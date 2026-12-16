@@ -32,6 +32,8 @@ type Settings = {
 };
 
 type Conditions = Partial<Record<"lunchGames"|"dinnerGames"|"rain"|"store"|Meal| `plan${Meal}` | `pref${Meal}`,number>> & {event?:string};
+// Only school-approved aggregate defaults belong in this public bundle.
+const pilotDay:{date:string;conditions:Conditions}={date:"",conditions:{}};
 type Calendar = Record<string,Conditions>;
 function forecast(date:string, input:Conditions, settings:Settings){
   const april=HANIL_APRIL_DAILY.filter(d=>d.date.startsWith("2026-04"));
@@ -136,7 +138,7 @@ function aprilSummary(s: Settings) {
 function koreanDate(offset=0){
   return new Date(Date.now()+9*3600000+offset*86400000).toISOString().slice(0,10);
 }
-export function PrepPlanner({practice,teamId,kitchen,open,records,syncing,save}:{practice?:boolean;save?:(entry:Entry)=>Promise<void>;records?:{id:string;date:string;mealTime:string;prepared:number;actual:number;target:number;waste:number}[];syncing?:boolean;teamId?:string;kitchen?:string;open?:(action:string)=>void}) {
+export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,save}:{pilot?:boolean;practice?:boolean;save?:(entry:Entry)=>Promise<void>;records?:{id:string;date:string;mealTime:string;prepared:number;actual:number;target:number;menu?:string;waste:number|null}[];syncing?:boolean;teamId?:string;kitchen?:string;open?:(action:string)=>void}) {
   const [history,showHistory]=useState(false);
   const [today,setToday]=useState(koreanDate);
   useEffect(()=>{
@@ -144,9 +146,9 @@ export function PrepPlanner({practice,teamId,kitchen,open,records,syncing,save}:
     return ()=>clearInterval(timer);
   },[]);
   const {value:settings,set:setSettings,panel,loaded}=useTeam<Settings>(teamId,"prep",DEFAULT_SETTINGS);
-  const [selected,pick]=useState("내일");
+  const [selected,pick]=useState(pilot&&pilotDay.date||"내일");
   const date=selected==="내일"?koreanDate(1):selected==="오늘"?today:selected;
-  const mode=kitchenMode(teamId,kitchen,practice);
+  const mode=pilot?{mode:"pilot",badge:"한일고 시범 운영",key:"hanil-pilot:conditions",info:"이 기기의 현재 브라우저에만 저장됩니다."}:kitchenMode(teamId,kitchen,practice);
   const key=mode.key;
   const [calendar,update]=useState<Calendar>({});
   const [saved,status]=useState("");
@@ -155,7 +157,7 @@ export function PrepPlanner({practice,teamId,kitchen,open,records,syncing,save}:
     try{update(JSON.parse(localStorage.getItem(key)??"{}")??{});}
     catch{status("기기 저장소를 읽지 못했습니다.");}
   })},[key]);
-  const input=calendar[date]??{};
+  const input=calendar[date]??(pilot&&date===pilotDay.date?pilotDay.conditions:{});
   const change=(patch:Conditions,reset=false)=>{
     const next={...calendar,[date]:reset?{}:{...input,...patch}};
     update(next);
@@ -233,26 +235,26 @@ export function PrepPlanner({practice,teamId,kitchen,open,records,syncing,save}:
   const bar=kitchen && <div className="kbar">
     <div><i aria-hidden="true"/>급식 NEXT</div>
     <button data-tour={history?"back":"history"} aria-pressed={history} onClick={()=>showHistory(!history)}>{history?"준비량 보기":"급식 기록"}</button>
-    {!practice&&<GuideButton topic={history?"급식 기록":"준비량 계산"} first/>}<button data-tour="manage" onClick={()=>open?.("관리")}>{teamId?"전체 메뉴":"로그인"}</button>
+    {!practice&&<GuideButton topic={history?"급식 기록":"준비량 계산"} first/>}{open&&<button data-tour="manage" onClick={()=>open?.("관리")}>{teamId?"전체 메뉴":"로그인"}</button>}
   </div>;
   if(teamId&&!loaded)return <main className="khome">{bar}{panel}</main>;
   return (
     <div className={kitchen?"khome":"kembed"}>
       {bar}
       {history && <section className="khistory">
-        <h1>급식 기록</h1>
-        {save&&records&&!syncing&&(date===today?<QuickMeal practice={practice} key={today} date={today} save={save} existing={records.filter(r=>r.date===today).map(r=>r.mealTime)} rows={rows.map((r,i)=>({...r,menu:auto?.menus?.[i+1]??""}))}/>:<button data-tour="quick" onClick={()=>pick("오늘")}>오늘 실측 간편 입력</button>)}
+        <h1>급식 기록</h1>{pilot&&<p>{mode.info} 같은 끼니를 다시 저장하면 기존 기록을 수정합니다.</p>}
+        {save&&records&&!syncing&&(date===today?<QuickMeal previous={pilot?records.filter(r=>r.date===today):undefined} pilot={pilot} practice={practice} key={today} date={today} save={save} existing={records.filter(r=>r.date===today).map(r=>r.mealTime)} rows={rows.map((r,i)=>({...r,menu:auto?.menus?.[i+1]??""}))}/>:<button data-tour="quick" onClick={()=>pick("오늘")}>오늘 실측 간편 입력</button>)}
         {records ? <>
-          <button data-tour="edit" onClick={()=>open?.("기록")}>기록 입력·수정</button>
+          {open&&<button data-tour="edit" onClick={()=>open?.("기록")}>기록 입력·수정</button>}
           {!records.length && <p>{syncing?"불러오는 중…":"표시할 기록이 없습니다."}</p>}
           {[...records].sort((a,b)=>b.date.localeCompare(a.date)).map(r=>
-            <div data-tour="saved" key={r.id}><b>{r.date} {r.mealTime}</b><span>준비 {r.prepared}인분 · 식사 {r.actual}명 · 잔반 {r.waste}kg</span></div>)}
+            <div data-tour="saved" key={r.id}><b>{r.date} {r.mealTime}</b><span>준비 {r.prepared}인분 · 식사 {r.actual}명 · 잔반 {r.waste==null?"미측정":r.waste+"kg"}</span></div>)}
         </> : <><p>학교 기록을 보려면 로그인해 주세요.</p><button onClick={()=>open?.("기록")}>학교 계정으로 로그인</button></>}
       </section>}
       <div hidden={history}>
       <div className="kintro">
         <div><p className="kidentity"><b data-mode={mode.mode}>{mode.badge}</b>
-          {practice?mode.info:teamId?(kitchen??"우리 학교")+" · 예측값 · 실제 식수 기록이 아닙니다":kitchen?kitchen+" · 시범 예측 · 실제 학교 기록이 아닙니다":"데모 화면 · 입력값은 이 브라우저에만 저장됩니다"}</p>
+          {pilot?mode.info:practice?mode.info:teamId?(kitchen??"우리 학교")+" · 예측값 · 실제 식수 기록이 아닙니다":kitchen?kitchen+" · 시범 예측 · 실제 학교 기록이 아닙니다":"데모 화면 · 입력값은 이 브라우저에만 저장됩니다"}</p>
           <p>{day.date.replaceAll("-",".")} ({WEEK[dow(day.date)]})</p>
         <h1>{title} 식수 예측</h1></div>
         <div className="kdays">{["오늘","내일"].map(t=><button data-tour={t} key={t} aria-pressed={title===t} onClick={()=>{pick(t);status("")}}>{t}</button>)}</div>
