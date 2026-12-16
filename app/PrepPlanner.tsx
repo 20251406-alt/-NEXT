@@ -31,7 +31,7 @@ type Settings = {
   servingG: number | null; // 1인분 무게 (g)
 };
 
-type Conditions = Partial<Record<"storeLunch"|"storeDinner"|"lunchGames"|"dinnerGames"|"rain"|"store"|Meal| `plan${Meal}` | `pref${Meal}`,number>> & {event?:string};
+type Conditions = Partial<Record<"seniors"|"storeLunch"|"storeDinner"|"lunchGames"|"dinnerGames"|"rain"|"store"|Meal| `plan${Meal}` | `pref${Meal}`,number>> & {event?:string};
 // Only school-approved aggregate defaults belong in this public bundle.
 const pilotMenus:Record<string,string[]>={
   "2026-12-17":[
@@ -228,9 +228,13 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
   const lunchPerGame=pilot?10:settings.perGame;
   const lunchEstimate=pilotStore(input.pref점심,false);
   const dinnerEstimate=pilotStore(input.pref저녁,true);
-  const rows=MEALS.map((m,i)=>{
-    const basis=input[`plan${m}`]??basisFor(m,date,settings);
-    const away=Math.min(basis,input[m]??0);
+  // April boarding meal count is a proxy, not an enrolment register.
+  const cohort=Math.round(378/3);
+  const remaining=input.seniors??25;
+  const adjusted=(m:Meal,n:number)=>Math.max(0,basisFor(m,date,settings)-(preset?cohort-n:0));
+  const estimate=(m:Meal,i:number,n:number)=>{
+    const basis=input[`plan${m}`]??adjusted(m,n);
+    const away=pilot&&input[`plan${m}`]!==undefined?0:Math.min(basis,input[m]??0);
     const games=m==="점심"?day.lunchGames:m==="저녁"?day.dinnerGames:0;
     const row=calcMeal(m,basis,games,day.rain,day.store,away,input[`pref${m}`]??null,m==="점심"?{...settings,perGame:lunchPerGame}:settings,m==="점심"?input.storeLunch??(pilot?lunchEstimate:undefined):m==="저녁"?input.storeDinner??(pilot?dinnerEstimate:undefined):undefined);
     const model=models[i];
@@ -248,7 +252,8 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
       return {...row,prepare,diff:basis-prepare,buffer:prepare-row.expected,cutKg:row.cutG*prepare/1000};
     }
     return row;
-  });
+  };
+  const rows=MEALS.map((m,i)=>estimate(m,i,remaining));
   const totalPrepare = rows.reduce((a, r) => a + r.prepare, 0);
   const totalBasis = rows.reduce((a, r) => a + r.basis, 0);
   const rained = day.rain >= settings.rainCancelMm && day.lunchGames + day.dinnerGames > 0;
@@ -288,8 +293,18 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
       {pilot&&today<="2026-12-18"&&<div className="kdays" style={{position:"static",width:"fit-content",margin:"12px auto"}}>
         {Object.keys(pilotDays).map(d=><button key={d} aria-pressed={date===d} onClick={()=>{pick(d);status("")}}>12/{d.slice(-2)} 시범</button>)}
       </div>}
-      {preset&&<p className="knote">점심 축구 {day.lunchGames}건 · 저녁 {day.dinnerGames}건 · 참고 매출 {input.store===undefined?"평소 같은 요일 기준":"직접 입력"} {day.store}% · 계획 인원은 미입력 시 4월 기준</p>}
+      {preset&&<p className="knote">점심 축구 {day.lunchGames}건 · 저녁 {day.dinnerGames}건 · 참고 매출 {input.store===undefined?"평소 같은 요일 기준":"직접 입력"} {day.store}% · 계획 미입력 시 고3 약 {cohort}명 중 {remaining}명 잔류 가정</p>}
       <p className="knote">4월 {day.reference} {day.count}일 참고{changed?" · 직접 입력 반영":""} · {models.some(m=>m.rate!==null)?"일부 또는 전체 끼니에 실측 보정 적용":"실측 보정 전 추정치"}</p>
+      {pilot&&<section className="card prep-card" aria-label="급식 대상 인원">
+        <h2>식사 전 · 대상 인원만 입력하세요</h2>
+        <p>귀가·결석자를 뺀 인원입니다. 축구·매점 인원은 자동으로 뺍니다. 빈칸은 추정값, 0명은 급식 없음입니다.</p>
+        <div className="form-grid three">{(["점심","저녁","아침"] as Meal[]).map(m=>
+          <label key={m}>{m} 대상 인원 (명)
+            <input type="number" inputMode="numeric" min="0" max="9999" data-tour={`plan${m}`} placeholder={"추정 "+adjusted(m,remaining)+"명"} value={input[`plan${m}`]??""}
+              onChange={e=>change({[`plan${m}`]:e.target.value===""?undefined:Math.max(0,Math.min(9999,Math.round(Number(e.target.value))))})}/>
+          </label>)}</div>
+        <small role="status">{saved||"입력 즉시 아래 예상 인원과 준비량이 바뀝니다."}</small>
+      </section>}
       <div className="kmeals" aria-live="polite">{rows.map((r,i)=>
         <article style={preset&&i===0?{order:1}:undefined} data-tour={r.meal+"결과"} key={r.meal}>
           <h2><svg width="36" height="36" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" aria-hidden="true">
@@ -297,7 +312,8 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
           </svg>{r.meal}</h2>
           <div><strong>{fmt(r.expected)}</strong> 명 예상</div>
           <p><b>준비 {fmt(r.prepare)}인분</b> · 여유 {fmt(r.buffer)}인분</p>
-          <small className="kreason">{reason(r,r.meal==="아침"&&input.아침===undefined,models[i].rate===null?0:models[i].n)}</small>
+          <small className="kreason">{reason(r,r.meal==="아침"&&(input.아침===undefined||(pilot&&input.plan아침!==undefined)),models[i].rate===null?0:models[i].n)}</small>
+          {preset&&input[`plan${r.meal}`]===undefined&&input.seniors===undefined&&<small className="kreason">고3 잔류 20~30명 가정 시 {estimate(r.meal,i,20).expected}~{estimate(r.meal,i,30).expected}명 예상</small>}
           {pilot&&r.pref!==null&&<p>선호도 {r.pref} / 5점</p>}
           {preset&&<details><summary>{r.meal} 식단 보기</summary><p>{menuFor(i)}</p></details>}
         </article>)}</div>
@@ -322,6 +338,7 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
               <option value="auto">자동</option><option value="">일반 일정</option>{["시험","행사","귀성"].map(t=><option key={t}>{t}</option>)}
             </select></label>
             {field("rain","예상 강수량 (mm)","과거 경기일 강수 반영",1000,0.1)}
+            {preset&&field("seniors","고3 잔류 인원 (명)","25명 가정",cohort)}
             {field("lunchGames","점심 운동장 경기 (건)","과거 예약률 적용",20)}
             {field("dinnerGames","저녁 운동장 경기 (건)","과거 예약률 적용",20)}
             {pilot&&field("storeLunch","점심 대신 매점 (명)","시범 추정 "+lunchEstimate+"명",9999)}
@@ -330,10 +347,11 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
           </div>
           <p>계산 기준: {pilot&&<>점심 경기당 약 {lunchPerGame}명 결식 가정 · </>}점심 경기 {rows[1].game}명, 점심 매점 {rows[1].store}명, 저녁 경기 {rows[2].game}명, 저녁 매점 {rows[2].store}명 차감. 직접 입력이 자동 조회보다 우선합니다.</p>
           {pilot&&<p>매점 대체 인원은 전교생 기준 시범 추정입니다. 선호도가 낮을수록 점심 3~10명, 저녁 7~20명으로 가정합니다. 선호도 미입력 시 점심 7명, 저녁 13명입니다. 직접 입력한 인원이 우선하며 매출은 참고용입니다. 간식 구매는 제외하세요.</p>}
+          {preset&&<p>4월 아침 계획 378명을 세 학년으로 나눠 고3을 약 126명으로 추정했습니다. 고3 귀가자는 다시 빼지 마세요. 끼니별 계획을 입력하면 그 인원을 그대로 씁니다.</p>}
           <p>외출·귀성·늦잠 등으로 빠질 인원만 입력하세요. 운동장·매점과 중복 제외하지 마세요. 급식이 없으면 계획을 0으로 설정하세요.</p>
           {MEALS.map(m=><div className="form-grid three" key={m}>
-            {field(`plan${m}`,m+" 계획 (명)",String(basisFor(m,date,settings)),9999)}
-            {field(m,m+" 빠질 인원 (명)","미확인 · 차감 없음",9999)}
+            {!pilot&&field(`plan${m}`,m+" 계획 (명)",String(adjusted(m,remaining)),9999)}
+            {pilot&&input[`plan${m}`]!==undefined?<p>{m} 대상 인원 직접 입력 · 추가 결석 차감 없음</p>:field(m,m+" 빠질 인원 (명)","미확인 · 차감 없음",9999)}
             {field(`pref${m}`,m+" 메뉴 선호도 (5점)","선택 · 0~5점",5,0.01)}
           </div>)}
           <button data-tour="reset" className="ghost" onClick={()=>change({},true)}>{preset?"시범일 기본값으로 복원":"이 날짜 자동값으로 복원"}</button>
@@ -547,7 +565,7 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
           </label>
         </div>
         <p className="muted-copy">
-          계획 식수는 4월 식단표 값, 경기당 결식 인원은 팀 추정값, {pilot?"매점 대체 인원은 실측 검증 전입니다.":<>매점 저녁 결식 {settings.storeSkipAt100}명은 임시 가정값입니다.</>} 실측 보정 시 기존 계산은 보정 전 기준입니다.</p>
+          계획 식수는 화면에 표시된 끼니별 기준값, 경기당 결식 인원은 팀 추정값, {pilot?"매점 대체 인원은 실측 검증 전입니다.":<>매점 저녁 결식 {settings.storeSkipAt100}명은 임시 가정값입니다.</>} 실측 보정 시 기존 계산은 보정 전 기준입니다.</p>
       </section>
       </details>
       </div>
