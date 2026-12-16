@@ -166,9 +166,9 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
     return ()=>clearInterval(timer);
   },[]);
   const {value:settings,set:setSettings,panel,loaded}=useTeam<Settings>(teamId,"prep",DEFAULT_SETTINGS);
-  const [selected,pick]=useState(pilot&&pilotDays[today]?"오늘":"내일");
+  const [selected,pick]=useState(pilot&&!practice&&pilotDays[today]?"오늘":"내일");
   const date=selected==="내일"?koreanDate(1):selected==="오늘"?today:selected;
-  const mode=pilot?{mode:"pilot",badge:"한일고 시범 운영",key:"hanil-pilot:conditions",info:"이 기기의 현재 브라우저에만 저장됩니다."}:kitchenMode(teamId,kitchen,practice);
+  const mode=pilot&&!practice?{mode:"pilot",badge:"한일고 시범 운영",key:"hanil-pilot:conditions",info:"이 기기의 현재 브라우저에만 저장됩니다."}:kitchenMode(teamId,kitchen,practice);
   const key=mode.key;
   const [calendar,update]=useState<Calendar>({});
   const [saved,status]=useState("");
@@ -274,7 +274,7 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
       {bar}
       {history && <section className="khistory">
         <h1>급식 기록</h1>{pilot&&<p>{mode.info} 같은 끼니를 다시 저장하면 기존 기록을 수정합니다.</p>}
-        {save&&records&&!syncing&&(date===today?<QuickMeal previous={pilot?records.filter(r=>r.date===today):undefined} pilot={pilot} practice={practice} key={today} date={today} save={save} existing={records.filter(r=>r.date===today).map(r=>r.mealTime)} rows={rows.map((r,i)=>({...r,menu:menuFor(i)}))}/>:<button data-tour="quick" onClick={()=>pick("오늘")}>오늘 실측 간편 입력</button>)}
+        {save&&records&&!syncing&&(date===today?<QuickMeal previous={pilot?records.filter(r=>r.date===today):undefined} pilot={pilot&&!practice} practice={practice} key={today} date={today} save={save} existing={records.filter(r=>r.date===today).map(r=>r.mealTime)} rows={rows.map((r,i)=>({...r,menu:menuFor(i)}))}/>:<button data-tour="quick" onClick={()=>pick("오늘")}>오늘 실측 간편 입력</button>)}
         {records ? <>
           {open&&<button data-tour="edit" onClick={()=>open?.("기록")}>기록 입력·수정</button>}
           {!records.length && <p>{syncing?"불러오는 중…":"표시할 기록이 없습니다."}</p>}
@@ -285,38 +285,52 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
       <div hidden={history}>
       <div className="kintro">
         <div><p className="kidentity"><b data-mode={mode.mode}>{mode.badge}</b>
-          {pilot?mode.info:practice?mode.info:teamId?(kitchen??"우리 학교")+" · 예측값 · 실제 식수 기록이 아닙니다":kitchen?kitchen+" · 시범 예측 · 실제 학교 기록이 아닙니다":"데모 화면 · 입력값은 이 브라우저에만 저장됩니다"}</p>
+          {pilot?"실측 검증 전 추정치":practice?mode.info:teamId?(kitchen??"우리 학교")+" · 예측값 · 실제 식수 기록이 아닙니다":kitchen?kitchen+" · 시범 예측 · 실제 학교 기록이 아닙니다":"데모 화면 · 입력값은 이 브라우저에만 저장됩니다"}</p>
           <p>{day.date.replaceAll("-",".")} ({WEEK[dow(day.date)]})</p>
         <h1>{title} 식수 예측</h1></div>
         <div className="kdays">{["오늘","내일"].map(t=><button data-tour={t} key={t} aria-pressed={title===t} onClick={()=>{pick(t);status("")}}>{t}</button>)}</div>
       </div>
-      {pilot&&today<="2026-12-18"&&<div className="kdays" style={{position:"static",width:"fit-content",margin:"12px auto"}}>
-        {Object.keys(pilotDays).map(d=><button key={d} aria-pressed={date===d} onClick={()=>{pick(d);status("")}}>12/{d.slice(-2)} 시범</button>)}
-      </div>}
-      {preset&&<p className="knote">점심 축구 {day.lunchGames}건 · 저녁 {day.dinnerGames}건 · 참고 매출 {input.store===undefined?"평소 같은 요일 기준":"직접 입력"} {day.store}% · 계획 미입력 시 고3 약 {cohort}명 중 {remaining}명 잔류 가정</p>}
+      {pilot?<section className="simpleMeals" aria-label="급식 대상 인원">
+        {today<"2026-12-17"&&<div className="trialDates">{Object.keys(pilotDays).map(d=><button key={d} aria-pressed={date===d} onClick={()=>{pick(d);status("")}}>12/{d.slice(-2)} 시범</button>)}</div>}
+        <h2>귀가·결석자를 뺀 인원을 입력하세요</h2>
+        <p>축구·매점 인원은 따로 빼지 마세요. 입력하면 바로 계산돼요.</p>
+        <div className="simpleGrid">{[1,2,0].map(i=>{
+          const r=rows[i],m=r.meal;
+          const direct=input[`plan${m}`]!==undefined;
+          return <article key={m}>
+            <label><b>{m}</b> 대상 인원
+              <span><input aria-label={m+" 대상 인원"} type="number" inputMode="numeric" min="0" max="9999" data-tour={`plan${m}`} placeholder={String(adjusted(m,remaining))} value={input[`plan${m}`]??""}
+              onChange={e=>change({[`plan${m}`]:e.target.value===""?undefined:Math.max(0,Math.min(9999,Math.round(Number(e.target.value))))})}/> 명</span>
+            </label>
+            <div className="mealOutput" data-tour={m+"결과"} aria-live="polite">
+              <small>{direct?"입력한 인원 기준":"임시 인원 기준"} · {r.basis}명</small>
+              {r.basis===0?<p>급식 없음</p>:<>
+                <p>예상 식수 <span><strong>{fmt(r.expected)}</strong> 명</span></p>
+                <p>준비량 <span><strong>{fmt(r.prepare)}</strong> 인분</span></p>
+                <small>여유 {r.buffer}인분 포함</small>
+              </>}
+            </div>
+            <details><summary data-tour={m+"근거"}>식단과 계산 근거</summary>
+              <p>{menuFor(i)||"식단 미확인"}</p>
+              {r.pref!==null&&<p>선호도 {r.pref} / 5점</p>}
+              <p>{reason(r,m==="아침"&&(direct||input.아침===undefined),models[i].rate===null?0:models[i].n)}</p>
+              {preset&&!direct&&<p>고3 약 {cohort}명 중 {remaining}명 잔류 가정{input.seniors===undefined&&<> · 20~30명 잔류 시 예상 식수 {estimate(m,i,20).expected}~{estimate(m,i,30).expected}명</>}</p>}
+            </details>
+          </article>
+        })}</div>
+        <p>빈칸은 임시 인원으로 계산합니다. 급식이 없으면 0을 입력하세요.</p>
+        <p role="status">{practice?mode.info:saved||"입력값은 이 기기의 브라우저에만 저장됩니다."}</p>
+      </section>:<>
       <p className="knote">4월 {day.reference} {day.count}일 참고{changed?" · 직접 입력 반영":""} · {models.some(m=>m.rate!==null)?"일부 또는 전체 끼니에 실측 보정 적용":"실측 보정 전 추정치"}</p>
-      {pilot&&<section className="card prep-card" aria-label="급식 대상 인원">
-        <h2>식사 전 · 대상 인원만 입력하세요</h2>
-        <p>귀가·결석자를 뺀 인원입니다. 축구·매점 인원은 자동으로 뺍니다. 빈칸은 추정값, 0명은 급식 없음입니다.</p>
-        <div className="form-grid three">{(["점심","저녁","아침"] as Meal[]).map(m=>
-          <label key={m}>{m} 대상 인원 (명)
-            <input type="number" inputMode="numeric" min="0" max="9999" data-tour={`plan${m}`} placeholder={"추정 "+adjusted(m,remaining)+"명"} value={input[`plan${m}`]??""}
-              onChange={e=>change({[`plan${m}`]:e.target.value===""?undefined:Math.max(0,Math.min(9999,Math.round(Number(e.target.value))))})}/>
-          </label>)}</div>
-        <small role="status">{saved||"입력 즉시 아래 예상 인원과 준비량이 바뀝니다."}</small>
-      </section>}
       <div className="kmeals" aria-live="polite">{rows.map((r,i)=>
-        <article style={preset&&i===0?{order:1}:undefined} data-tour={r.meal+"결과"} key={r.meal}>
+        <article data-tour={r.meal+"결과"} key={r.meal}>
           <h2><svg width="36" height="36" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" aria-hidden="true">
             {i===2?<path d="M27 19A12 12 0 0113 4a12 12 0 1014 15Z"/>:<><path d="M16 2v3M3 16h3M26 16h3M6 6l2 2M26 6l-2 2"/>{i===0?<path d="M9 21a7 7 0 0114 0M3 21h26M8 26h16"/>:<><circle cx="16" cy="16" r="7"/><path d="M16 27v3M6 26l2-2M24 24l2 2"/></>}</>}
           </svg>{r.meal}</h2>
           <div><strong>{fmt(r.expected)}</strong> 명 예상</div>
           <p><b>준비 {fmt(r.prepare)}인분</b> · 여유 {fmt(r.buffer)}인분</p>
           <small className="kreason">{reason(r,r.meal==="아침"&&(input.아침===undefined||(pilot&&input.plan아침!==undefined)),models[i].rate===null?0:models[i].n)}</small>
-          {preset&&input[`plan${r.meal}`]===undefined&&input.seniors===undefined&&<small className="kreason">고3 잔류 20~30명 가정 시 {estimate(r.meal,i,20).expected}~{estimate(r.meal,i,30).expected}명 예상</small>}
-          {pilot&&r.pref!==null&&<p>선호도 {r.pref} / 5점</p>}
-          {preset&&<details><summary>{r.meal} 식단 보기</summary><p>{menuFor(i)}</p></details>}
-        </article>)}</div>
+        </article>)}</div></>}
       <details className="kfold"><summary data-tour="weather">날씨·학사일정·식단 {hanil?(input.rain!==undefined?" · 직접 입력":auto?.rain!=null?" · 강수 "+auto.rain+"mm":auto?" · 예보 없음":" · 조회 중"):""}</summary>
         <section className="card prep-card">
           {hanil&&<><p data-tour="feed">정안면 강수량: {input.rain??auto?.rain??"미확인"} {day.rain||auto?.rain===0||input.rain===0?"mm":""} · <a href="https://open-meteo.com/">Open-Meteo</a></p>
@@ -324,11 +338,12 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
           {MEALS.map((m,i)=><p key={m}>{m} · {menuFor(i)||"식단 미확인"}</p>)}
           <p>식단은 확인용입니다. 조회되지 않아도 급식이 없는 것으로 처리하지 않습니다. 휴업·귀성은 계획 인원을 확인하세요.</p></>}
           {preset&&<p>자동 조회가 안 된 끼니는 한일리안 식단표 기준입니다. 알레르기 번호는 생략했습니다.</p>}
+          {preset&&<p>축구 예약: 점심 {day.lunchGames}건 · 저녁 {day.dinnerGames}건 / 참고 매출 {day.store}%</p>}
           <h2>실측 보정과 오차</h2>
           {MEALS.map((m,i)=><p key={m}>{m} · {models[i].n}건 · {models[i].mae===null?"검증 대기":"참여율 모형 평균 절대오차 "+fmt(models[i].mae!,1)+"명 ("+models[i].tests+"건)"}</p>)}
           <p>오늘과 예측일 이전의 실제 인원 1명~계획 인원 기록만 사용합니다. 같은 끼니의 중복 날짜는 제외합니다. 5건부터 최근 참여율을 기존 추정에 섞습니다. 오차는 각 날짜 이전 기록으로 계산한 참여율 모형 기준이며 최종 혼합 예측의 오차는 아닙니다.</p>
         </section></details>
-      <details className="kfold"><summary data-tour="conditions">일정·현재 정보 입력</summary>
+      <details className="kfold"><summary data-tour="conditions">{pilot?"추가 설정 · 일정과 예약":"일정·현재 정보 입력"}</summary>
         <section className="card prep-card">
           <h2>{label(date)} 급식 조건</h2>
           <p>빈칸은 자동 추정, 0은 없음입니다. {mode.info}</p>
