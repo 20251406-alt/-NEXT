@@ -33,7 +33,10 @@ type Settings = {
 
 type Conditions = Partial<Record<"lunchGames"|"dinnerGames"|"rain"|"store"|Meal| `plan${Meal}` | `pref${Meal}`,number>> & {event?:string};
 // Only school-approved aggregate defaults belong in this public bundle.
-const pilotDay:{date:string;conditions:Conditions}={date:"",conditions:{}};
+const pilotDays:Calendar={
+  "2026-12-17":{lunchGames:1},
+  "2026-12-18":{lunchGames:1}
+};
 type Calendar = Record<string,Conditions>;
 function forecast(date:string, input:Conditions, settings:Settings){
   const april=HANIL_APRIL_DAILY.filter(d=>d.date.startsWith("2026-04"));
@@ -146,7 +149,7 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
     return ()=>clearInterval(timer);
   },[]);
   const {value:settings,set:setSettings,panel,loaded}=useTeam<Settings>(teamId,"prep",DEFAULT_SETTINGS);
-  const [selected,pick]=useState(pilot&&pilotDay.date||"내일");
+  const [selected,pick]=useState(pilot&&pilotDays[today]?"오늘":"내일");
   const date=selected==="내일"?koreanDate(1):selected==="오늘"?today:selected;
   const mode=pilot?{mode:"pilot",badge:"한일고 시범 운영",key:"hanil-pilot:conditions",info:"이 기기의 현재 브라우저에만 저장됩니다."}:kitchenMode(teamId,kitchen,practice);
   const key=mode.key;
@@ -157,9 +160,10 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
     try{update(JSON.parse(localStorage.getItem(key)??"{}")??{});}
     catch{status("기기 저장소를 읽지 못했습니다.");}
   })},[key]);
-  const input=calendar[date]??(pilot&&date===pilotDay.date?pilotDay.conditions:{});
+  const preset=pilot?pilotDays[date]:undefined;
+  const input=calendar[date]??preset??{};;
   const change=(patch:Conditions,reset=false)=>{
-    const next={...calendar,[date]:reset?{}:{...input,...patch}};
+    const next={...calendar,[date]:reset?(preset??{}):{...input,...patch}};
     update(next);
     if(!key){status(mode.info);return;}
     try{localStorage.setItem(key,JSON.stringify(next));status("이 브라우저에 저장됨");}
@@ -180,6 +184,7 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
   },[date,hanil]);
   const auto=hanil&&feed?.date===date?feed:undefined;
   const day=forecast(date,{...input,rain:input.rain??auto?.rain,event:input.event??auto?.event},settings);
+  if(preset&&input.store===undefined)day.store=forecast(date,{},settings).store;
   const models=MEALS.map(m=>fit(records??[],m,date,today));
   const field=(name:Exclude<keyof Conditions,"event">,title:string,hint:string,max=999,step=1)=>
     <label>{title}<input data-tour={name} type="number" min={0} max={max} step={step} placeholder={hint} value={input[name]??""}
@@ -259,9 +264,13 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
         <h1>{title} 식수 예측</h1></div>
         <div className="kdays">{["오늘","내일"].map(t=><button data-tour={t} key={t} aria-pressed={title===t} onClick={()=>{pick(t);status("")}}>{t}</button>)}</div>
       </div>
+      {pilot&&today<="2026-12-18"&&<div className="kdays" style={{position:"static",width:"fit-content",margin:"12px auto"}}>
+        {Object.keys(pilotDays).map(d=><button key={d} aria-pressed={date===d} onClick={()=>{pick(d);status("")}}>12/{d.slice(-2)} 시범</button>)}
+      </div>}
+      {preset&&<p className="knote">점심 축구 {day.lunchGames}건 · 매점 {input.store===undefined?"평소 같은 요일 기준":"직접 입력"} {day.store}% · 계획 인원은 미입력 시 4월 기준</p>}
       <p className="knote">4월 {day.reference} {day.count}일 참고{changed?" · 직접 입력 반영":""} · {models.some(m=>m.rate!==null)?"일부 또는 전체 끼니에 실측 보정 적용":"실측 보정 전 추정치"}</p>
       <div className="kmeals" aria-live="polite">{rows.map((r,i)=>
-        <article data-tour={r.meal+"결과"} key={r.meal}>
+        <article style={preset&&i===0?{order:1}:undefined} data-tour={r.meal+"결과"} key={r.meal}>
           <h2><svg width="36" height="36" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" aria-hidden="true">
             {i===2?<path d="M27 19A12 12 0 0113 4a12 12 0 1014 15Z"/>:<><path d="M16 2v3M3 16h3M26 16h3M6 6l2 2M26 6l-2 2"/>{i===0?<path d="M9 21a7 7 0 0114 0M3 21h26M8 26h16"/>:<><circle cx="16" cy="16" r="7"/><path d="M16 27v3M6 26l2-2M24 24l2 2"/></>}</>}
           </svg>{r.meal}</h2>
@@ -294,13 +303,14 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
             {field("store","예상 매점 매출 (최고 대비 %)","자동 "+day.store+"%",150)}
           </div>
           <p>계산 기준: 점심 경기 {rows[1].game}명, 저녁 경기 {rows[2].game}명, 저녁 매점 {rows[2].store}명 차감. 직접 입력이 자동 조회보다 우선합니다.</p>
+          {pilot&&<p>메뉴 선호도는 배식량에만 반영됩니다. 라면 등으로 급식을 대체할 인원이 확인되면 아래 빠질 인원에 합산하세요. 저녁은 위 매점 차감분을 제외한 추가 인원만 더하세요.</p>}
           <p>외출·귀성·늦잠 등으로 빠질 인원만 입력하세요. 운동장·매점과 중복 제외하지 마세요. 급식이 없으면 계획을 0으로 설정하세요.</p>
           {MEALS.map(m=><div className="form-grid three" key={m}>
             {field(`plan${m}`,m+" 계획 (명)",String(basisFor(m,date,settings)),9999)}
             {field(m,m+" 빠질 인원 (명)","미확인 · 차감 없음",9999)}
             {field(`pref${m}`,m+" 메뉴 선호도 (배식량용)","선택 · 0~5점",5,0.1)}
           </div>)}
-          <button data-tour="reset" className="ghost" onClick={()=>change({},true)}>이 날짜 자동값으로 복원</button>
+          <button data-tour="reset" className="ghost" onClick={()=>change({},true)}>{preset?"시범일 기본값으로 복원":"이 날짜 자동값으로 복원"}</button>
           <span role="status">{saved}</span>
         </section>
       </details>
