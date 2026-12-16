@@ -31,7 +31,7 @@ type Settings = {
   servingG: number | null; // 1인분 무게 (g)
 };
 
-type Conditions = Partial<Record<"lunchGames"|"dinnerGames"|"rain"|"store"|Meal| `plan${Meal}` | `pref${Meal}`,number>> & {event?:string};
+type Conditions = Partial<Record<"storeLunch"|"storeDinner"|"lunchGames"|"dinnerGames"|"rain"|"store"|Meal| `plan${Meal}` | `pref${Meal}`,number>> & {event?:string};
 // Only school-approved aggregate defaults belong in this public bundle.
 const pilotMenus:Record<string,string[]>={
   "2026-12-17":[
@@ -46,8 +46,8 @@ const pilotMenus:Record<string,string[]>={
   ]
 };
 const pilotDays:Calendar={
-  "2026-12-17":{lunchGames:1},
-  "2026-12-18":{lunchGames:1}
+  "2026-12-17":{lunchGames:1,pref점심:(4+2)/2,pref저녁:(4.5+5)/2},
+  "2026-12-18":{lunchGames:1,pref점심:(4.5+4)/2,pref저녁:(4+5)/2}
 };
 type Calendar = Record<string,Conditions>;
 function forecast(date:string, input:Conditions, settings:Settings){
@@ -112,9 +112,9 @@ type Row = {
   cutKg: number;
 };
 
-function calcMeal(meal: Meal, basis: number, games: number, rain: number, store: number, away: number, pref: number | null, s: Settings): Row {
+function calcMeal(meal: Meal, basis: number, games: number, rain: number, store: number, away: number, pref: number | null, s: Settings, replacement?:number): Row {
   const game = rain >= s.rainCancelMm ? 0 : Math.round(games * s.perGame);
-  const storeSkip = meal === "저녁" ? Math.round((store / 100) * s.storeSkipAt100) : 0;
+  const storeSkip = replacement??(meal === "저녁" ? Math.round((store / 100) * s.storeSkipAt100) : 0);
   const expected = Math.max(0, basis - game - storeSkip - away);
   const q = basis > 0 ? expected / basis : 1;
   const sigma = Math.sqrt(basis * q * (1 - q) + ((s.paramUncPct / 100) * (game + storeSkip)) ** 2);
@@ -173,7 +173,7 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
     catch{status("기기 저장소를 읽지 못했습니다.");}
   })},[key]);
   const preset=pilot?pilotDays[date]:undefined;
-  const input=calendar[date]??preset??{};;
+  const input:Conditions={...preset,...calendar[date]};
   const change=(patch:Conditions,reset=false)=>{
     const next={...calendar,[date]:reset?(preset??{}):{...input,...patch}};
     update(next);
@@ -224,7 +224,7 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
     const basis=input[`plan${m}`]??basisFor(m,date,settings);
     const away=Math.min(basis,input[m]??0);
     const games=m==="점심"?day.lunchGames:m==="저녁"?day.dinnerGames:0;
-    const row=calcMeal(m,basis,games,day.rain,day.store,away,input[`pref${m}`]??null,settings);
+    const row=calcMeal(m,basis,games,day.rain,day.store,away,input[`pref${m}`]??null,settings,m==="점심"?input.storeLunch:m==="저녁"?input.storeDinner:undefined);
     const model=models[i];
     if(model.rate!==null){
       // Blend the learned attendance estimate with the condition-based estimate.
@@ -290,6 +290,7 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
           <div><strong>{fmt(r.expected)}</strong> 명 예상</div>
           <p><b>준비 {fmt(r.prepare)}인분</b> · 여유 {fmt(r.buffer)}인분</p>
           <small className="kreason">{reason(r,r.meal==="아침"&&input.아침===undefined,models[i].rate===null?0:models[i].n)}</small>
+          {pilot&&r.pref!==null&&<p>선호도 {r.pref} / 5점</p>}
           {preset&&<details><summary>{r.meal} 식단 보기</summary><p>{menuFor(i)}</p></details>}
         </article>)}</div>
       <details className="kfold"><summary data-tour="weather">날씨·학사일정·식단 {hanil?(input.rain!==undefined?" · 직접 입력":auto?.rain!=null?" · 강수 "+auto.rain+"mm":auto?" · 예보 없음":" · 조회 중"):""}</summary>
@@ -315,15 +316,17 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
             {field("rain","예상 강수량 (mm)","과거 경기일 강수 반영",1000,0.1)}
             {field("lunchGames","점심 운동장 경기 (건)","과거 예약률 적용",20)}
             {field("dinnerGames","저녁 운동장 경기 (건)","과거 예약률 적용",20)}
+            {pilot&&field("storeLunch","점심 대신 매점 (명)","미확인 · 자동 차감 없음",9999)}
+            {pilot&&field("storeDinner","저녁 대신 매점 (명)","매출 기준 추정 "+Math.round(day.store*settings.storeSkipAt100/100)+"명",9999)}
             {field("store","예상 매점 매출 (최고 대비 %)","자동 "+day.store+"%",150)}
           </div>
-          <p>계산 기준: 점심 경기 {rows[1].game}명, 저녁 경기 {rows[2].game}명, 저녁 매점 {rows[2].store}명 차감. 직접 입력이 자동 조회보다 우선합니다.</p>
-          {pilot&&<p>메뉴 선호도는 배식량에만 반영됩니다. 라면 등으로 급식을 대체할 인원이 확인되면 아래 빠질 인원에 합산하세요. 저녁은 위 매점 차감분을 제외한 추가 인원만 더하세요.</p>}
+          <p>계산 기준: 점심 경기 {rows[1].game}명, 점심 매점 {rows[1].store}명, 저녁 경기 {rows[2].game}명, 저녁 매점 {rows[2].store}명 차감. 직접 입력이 자동 조회보다 우선합니다.</p>
+          {pilot&&<p>메뉴 선호도는 배식량에만 반영됩니다. 매점에서 급식을 대신하는 인원만 입력하세요. 간식 구매는 제외합니다. 저녁은 입력한 인원이 매출 기준 추정치를 대체합니다.</p>}
           <p>외출·귀성·늦잠 등으로 빠질 인원만 입력하세요. 운동장·매점과 중복 제외하지 마세요. 급식이 없으면 계획을 0으로 설정하세요.</p>
           {MEALS.map(m=><div className="form-grid three" key={m}>
             {field(`plan${m}`,m+" 계획 (명)",String(basisFor(m,date,settings)),9999)}
             {field(m,m+" 빠질 인원 (명)","미확인 · 차감 없음",9999)}
-            {field(`pref${m}`,m+" 메뉴 선호도 (배식량용)","선택 · 0~5점",5,0.1)}
+            {field(`pref${m}`,m+" 메뉴 선호도 (배식량용)","선택 · 0~5점",5,0.01)}
           </div>)}
           <button data-tour="reset" className="ghost" onClick={()=>change({},true)}>{preset?"시범일 기본값으로 복원":"이 날짜 자동값으로 복원"}</button>
           <span role="status">{saved}</span>
@@ -350,7 +353,7 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
               <span className={r.diff > 0 ? "down" : ""}>{r.diff > 0 ? `계획 ${r.basis}보다 ${r.diff}인분 줄이기` : `계획 ${r.basis}인분 그대로`}</span>
               {r.cutG > 0 && (
                 <em className="prep-cut">
-                  선호도 낮음: 1인분 {fmt(r.cutG)}g 덜 조리 (약 {fmt(r.cutKg, 1)}kg)
+                  선호도 기반 가정: 1인분 {fmt(r.cutG)}g 감소 시 약 {fmt(r.cutKg, 1)}kg 차이 · 실측 검증 전
                 </em>
               )}
               {settings.servingG && r.diff > 0 && <em>인원 조정으로 음식 약 {fmt((r.diff * settings.servingG) / 1000, 1)}kg 덜 준비</em>}
@@ -368,7 +371,7 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
         </div>
         <ol className="prep-steps">
           <li>
-            <b>예상 식사 인원</b> = 계획 식수 − 운동장 경기 × {settings.perGame}명 (비 {settings.rainCancelMm}mm 이상이면 0) − 저녁 매점 결식 (매점 지수 ÷ 100 × {settings.storeSkipAt100}명) − 빠지는 인원
+            <b>예상 식사 인원</b> = 계획 식수 − 운동장 경기 × {settings.perGame}명 (비 {settings.rainCancelMm}mm 이상이면 0) − 끼니별 매점 대체 인원 (저녁 미입력 시 매점 지수 ÷ 100 × {settings.storeSkipAt100}명) − 빠지는 인원
           </li>
           <li>
             <b>오차(σ)</b> = √( 계획 식수 × 먹을 비율 × 안 먹을 비율 + (결식 인원 × {settings.paramUncPct}%)² ). 앞부분은 학생마다 그날 먹을지 말지가 달라지는 정도, 뒷부분은 20명·{settings.storeSkipAt100}명 같은 가정값이 틀릴 수 있는 정도입니다.
@@ -413,7 +416,7 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
                   <td>
                     <b>{r.prepare}</b>
                   </td>
-                  <td>{r.pref === null ? "-" : r.pref.toFixed(1)}</td>
+                  <td>{r.pref === null ? "-" : r.pref.toFixed(2)}</td>
                   <td>{r.cutG > 0 ? `−${fmt(r.cutG)}g` : "0"}</td>
                 </tr>
               ))}
