@@ -33,6 +33,18 @@ type Settings = {
 
 type Conditions = Partial<Record<"lunchGames"|"dinnerGames"|"rain"|"store"|Meal| `plan${Meal}` | `pref${Meal}`,number>> & {event?:string};
 // Only school-approved aggregate defaults belong in this public bundle.
+const pilotMenus:Record<string,string[]>={
+  "2026-12-17":[
+    "현미찹쌀밥 · 부추달걀국 · 두부팽이버섯두루치기 · 돼지갈비떡찜 · 미니애플코로넷 · 배추김치 · 바나나",
+    "친환경강황밥 · 차돌두부청국장찌개 · 청포묵김무침 · 콩나물불고기 · 매생이새우전 · 배추김치 · 밤요거트",
+    "친환경찰보리밥 · 우렁된장국 · 꽃맛살콘마요 · 그릴소시지야채볶음 · 고추장닭다리살구이 · 깍두기"
+  ],
+  "2026-12-18":[
+    "차조밥 · 전복살미역국 · 고추장멸치볶음 · 훈제오리양배추볶음 · 보쌈김치 · 사과 · 고칼슘글레이즈츄잉도넛",
+    "흑미밥 · 팽이미소장국 · 치커리무침 · 로제감자옹떡 · 간장파닭강정 · 깍두기 · 한라봉",
+    "닭가슴살카레볶음밥 · 부대햄볶음 · 미니새송이버섯조림 · 분식집떡꼬치 · 오이소박이 · 자오복주스"
+  ]
+};
 const pilotDays:Calendar={
   "2026-12-17":{lunchGames:1},
   "2026-12-18":{lunchGames:1}
@@ -183,6 +195,7 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
     return ()=>{controller.abort();clearInterval(id)};
   },[date,hanil]);
   const auto=hanil&&feed?.date===date?feed:undefined;
+  const menuFor=(i:number)=>auto?.menus?.[i+1]||(pilot&&pilotMenus[date]?.[i])||"";
   const day=forecast(date,{...input,rain:input.rain??auto?.rain,event:input.event??auto?.event},settings);
   if(preset&&input.store===undefined)day.store=forecast(date,{},settings).store;
   const models=MEALS.map(m=>fit(records??[],m,date,today));
@@ -248,7 +261,7 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
       {bar}
       {history && <section className="khistory">
         <h1>급식 기록</h1>{pilot&&<p>{mode.info} 같은 끼니를 다시 저장하면 기존 기록을 수정합니다.</p>}
-        {save&&records&&!syncing&&(date===today?<QuickMeal previous={pilot?records.filter(r=>r.date===today):undefined} pilot={pilot} practice={practice} key={today} date={today} save={save} existing={records.filter(r=>r.date===today).map(r=>r.mealTime)} rows={rows.map((r,i)=>({...r,menu:auto?.menus?.[i+1]??""}))}/>:<button data-tour="quick" onClick={()=>pick("오늘")}>오늘 실측 간편 입력</button>)}
+        {save&&records&&!syncing&&(date===today?<QuickMeal previous={pilot?records.filter(r=>r.date===today):undefined} pilot={pilot} practice={practice} key={today} date={today} save={save} existing={records.filter(r=>r.date===today).map(r=>r.mealTime)} rows={rows.map((r,i)=>({...r,menu:menuFor(i)}))}/>:<button data-tour="quick" onClick={()=>pick("오늘")}>오늘 실측 간편 입력</button>)}
         {records ? <>
           {open&&<button data-tour="edit" onClick={()=>open?.("기록")}>기록 입력·수정</button>}
           {!records.length && <p>{syncing?"불러오는 중…":"표시할 기록이 없습니다."}</p>}
@@ -277,13 +290,15 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
           <div><strong>{fmt(r.expected)}</strong> 명 예상</div>
           <p><b>준비 {fmt(r.prepare)}인분</b> · 여유 {fmt(r.buffer)}인분</p>
           <small className="kreason">{reason(r,r.meal==="아침"&&input.아침===undefined,models[i].rate===null?0:models[i].n)}</small>
+          {preset&&<details><summary>{r.meal} 식단 보기</summary><p>{menuFor(i)}</p></details>}
         </article>)}</div>
       <details className="kfold"><summary data-tour="weather">날씨·학사일정·식단 {hanil?(input.rain!==undefined?" · 직접 입력":auto?.rain!=null?" · 강수 "+auto.rain+"mm":auto?" · 예보 없음":" · 조회 중"):""}</summary>
         <section className="card prep-card">
           {hanil&&<><p data-tour="feed">정안면 강수량: {input.rain??auto?.rain??"미확인"} {day.rain||auto?.rain===0||input.rain===0?"mm":""} · <a href="https://open-meteo.com/">Open-Meteo</a></p>
           <p>나이스 일정: {auto?.schedule||"미확인"} · 적용: {(input.event??auto?.event)||"일반"}</p>
-          {MEALS.map((m,i)=><p key={m}>{m} · {auto?.menus?.[i+1]||"식단 미확인"}</p>)}
+          {MEALS.map((m,i)=><p key={m}>{m} · {menuFor(i)||"식단 미확인"}</p>)}
           <p>식단은 확인용입니다. 조회되지 않아도 급식이 없는 것으로 처리하지 않습니다. 휴업·귀성은 계획 인원을 확인하세요.</p></>}
+          {preset&&<p>자동 조회가 안 된 끼니는 한일리안 식단표 기준입니다. 알레르기 번호는 생략했습니다.</p>}
           <h2>실측 보정과 오차</h2>
           {MEALS.map((m,i)=><p key={m}>{m} · {models[i].n}건 · {models[i].mae===null?"검증 대기":"참여율 모형 평균 절대오차 "+fmt(models[i].mae!,1)+"명 ("+models[i].tests+"건)"}</p>)}
           <p>오늘과 예측일 이전의 실제 인원 1명~계획 인원 기록만 사용합니다. 같은 끼니의 중복 날짜는 제외합니다. 5건부터 최근 참여율을 기존 추정에 섞습니다. 오차는 각 날짜 이전 기록으로 계산한 참여율 모형 기준이며 최종 혼합 예측의 오차는 아닙니다.</p>
