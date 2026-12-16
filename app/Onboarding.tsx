@@ -1,4 +1,5 @@
 "use client";
+import {GuideButton} from "./GuideButton";
 import { useState } from "react";
 import type { LiveContext, LiveSchool, MealTime } from "../lib/live-types";
 import { registerSchool } from "../lib/supabase/live-service";
@@ -71,7 +72,7 @@ export function Onboarding({
       </header>
       <form className="card onboarding-card" onSubmit={submit}>
         <span className="eyebrow">최초 로그인 학교 등록</span>
-        <h1>팀원은 학교를 새로 등록하지 마세요</h1>
+        <GuideButton topic="학교 등록"/><h1>팀원은 학교를 새로 등록하지 마세요</h1>
         <p>
           팀원은 관리자에게 가입 이메일을 알려 주세요. 관리자가 학교 설정에서 추가한 뒤 새로고침하세요. 처음 학교를 만드는 관리자만 아래 양식을 작성하세요.
           운영 모드에서는 다른 학교로 임의 전환할 수 없습니다.
@@ -99,7 +100,7 @@ export function Onboarding({
             학교명 *
             <input
               required
-              value={form.name}
+              data-tour="school" value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
               placeholder="예: 학산고등학교"
             />
@@ -149,7 +150,7 @@ export function Onboarding({
               type="number"
               min="1"
               required
-              value={form.targets || ""}
+              data-tour="targets" value={form.targets || ""}
               onChange={(e) => setForm({ ...form, targets: +e.target.value })}
             />
           </label>

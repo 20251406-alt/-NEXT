@@ -33,6 +33,7 @@ import {
 import { Onboarding } from "./Onboarding";
 
 import { AddMember } from "./Team";
+import {GuideButton} from "./GuideButton";
 import { PrepPlanner } from "./PrepPlanner";
 import { WastePrediction } from "./WastePrediction";
 const menuItems = [
@@ -307,7 +308,7 @@ export function LiveApp({
           </div>
         </header>
         <main className="content">
-          <button className="primary" onClick={()=>go("준비량 계산")}>← 준비량 보기</button><div className="page-head">
+          <button className="primary" onClick={()=>go("준비량 계산")}>← 준비량 보기</button> <GuideButton topic={view}/><div className="page-head">
             <div>
               <span className="eyebrow">
                 {school.name} · {school.schoolCode}
@@ -423,7 +424,7 @@ function subtitle(v: string) {
   )[v];
 }
 
-function LiveDashboard({
+export function LiveDashboard({
   school,
   meals,
   shares,
@@ -461,7 +462,7 @@ function LiveDashboard({
         </div>
       </section>
       <section className="metrics">
-        <article className="metric">
+        <article data-tour="recent" className="metric">
           <p>최근 준비 인분</p>
           <strong>{latest ? `${latest.prepared}명` : "-"}</strong>
           <span>
@@ -533,7 +534,7 @@ function LiveDashboard({
         <article className="card">
           <div className="card-head">
             <div>
-              <h2>데이터 학습 상태</h2>
+              <h2 data-tour="learning">데이터 학습 상태</h2>
               <p>자체 기록 100건을 목표로 합니다.</p>
             </div>
           </div>
@@ -595,7 +596,8 @@ const blankMeal = (school: LiveSchool): Omit<LiveMeal, "id" | "schoolId"> => ({
   waste: 0,
   note: "",
 });
-function LiveRecords({
+export function LiveRecords({
+  practice,
   school,
   meals,
   variables,
@@ -603,6 +605,7 @@ function LiveRecords({
   flash,
 }: {
   school: LiveSchool;
+  practice?:(row: LiveMeal)=>void;
   meals: LiveMeal[];
   variables: LiveVariable[];
   refresh: () => Promise<void>;
@@ -634,6 +637,7 @@ function LiveRecords({
     }
     try {
       setSaving(true);
+      if(practice){practice({...form,schoolId:school.id,id:editId??"demo"});return;}
       await saveMeal(school.id, form, editId);
       setForm(blankMeal(school));
       setEditId(undefined);
@@ -703,7 +707,7 @@ function LiveRecords({
             전체 메뉴 *
             <textarea
               required
-              value={form.menu}
+              data-tour="recordMenu" value={form.menu}
               onChange={(e) => setForm({ ...form, menu: e.target.value })}
               placeholder="예: 쌀밥, 된장국, 제육볶음, 배추김치"
             />
@@ -911,7 +915,7 @@ function LiveRecords({
                 type="number"
                 min="0"
                 required
-                value={form.actual}
+                data-tour="recordActual" value={form.actual}
                 onChange={(e) => setForm({ ...form, actual: +e.target.value })}
               />
             </label>
@@ -922,13 +926,13 @@ function LiveRecords({
                 min="0"
                 step="0.1"
                 required
-                value={form.waste}
+                data-tour="recordWaste" value={form.waste}
                 onChange={(e) => setForm({ ...form, waste: +e.target.value })}
               />
             </label>
           </div>
         </div>
-        <button className="primary full" disabled={saving}>
+        <button data-tour="update" className="primary full" disabled={saving}>
           {saving ? "저장 중…" : editId ? "수정 내용 저장" : "급식 기록 저장"}
         </button>
       </form>
@@ -936,7 +940,7 @@ function LiveRecords({
         <div className="card-head">
           <div>
             <h2>저장된 기록</h2>
-            <p>Supabase 저장 · 총 {meals.length}건</p>
+            <p>{practice?"연습 기록":"Supabase 저장"} · 총 {meals.length}건</p>
           </div>
         </div>
         {meals.length ? (
@@ -947,13 +951,13 @@ function LiveRecords({
                   {m.date} · {m.mealTime}
                 </b>
                 <p>{m.menu}</p>
-                <span>
+                <span data-tour="updated">
                   {m.weather} {m.temp}°C · 실제 {m.actual}/{m.target}명
                 </span>
               </div>
               <div>
                 <button
-                  onClick={() => {
+                  data-tour="modify" onClick={() => {
                     setEditId(m.id);
                     setForm({ ...m });
                     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -993,7 +997,7 @@ function LiveRecords({
   );
 }
 
-function LiveVariables({
+export function LiveVariables({
   school,
   variables,
   refresh,
@@ -1039,7 +1043,7 @@ function LiveVariables({
         <div className="alert blue grow">
           맞춤 변수는 아침·점심·저녁 합산 100건부터 예측에 활용됩니다.
         </div>
-        <button className="primary" onClick={() => setOpen(!open)}>
+        <button className="primary" data-tour="newVariable" onClick={() => setOpen(!open)}>
           ＋ 맞춤 변수 만들기
         </button>
       </div>
@@ -1050,7 +1054,7 @@ function LiveVariables({
               변수명 *
               <input
                 required
-                value={f.name}
+                data-tour="variable" value={f.name}
                 onChange={(e) => setF({ ...f, name: e.target.value })}
               />
             </label>
@@ -1071,7 +1075,7 @@ function LiveVariables({
             <label className="wide">
               설명
               <textarea
-                value={f.description}
+                data-tour="description" value={f.description}
                 onChange={(e) => setF({ ...f, description: e.target.value })}
               />
             </label>
@@ -1247,7 +1251,7 @@ function similarity(a: LiveSchool, b: LiveSchool) {
   s += a.meals.filter((x) => b.meals.includes(x)).length * 4;
   return Math.min(100, Math.round(s));
 }
-function LiveSimilar({
+export function LiveSimilar({
   school,
   schools,
   shares,
@@ -1332,7 +1336,7 @@ function LiveSimilar({
                 <button
                   className="primary full"
                   disabled={pending}
-                  onClick={() => setTarget(s)}
+                  data-tour="request" onClick={() => setTarget(s)}
                 >
                   {pending ? "요청 진행 중" : "데이터 공유 요청"}
                 </button>
@@ -1352,7 +1356,7 @@ function LiveSimilar({
             <button
               type="button"
               className="close"
-              onClick={() => setTarget(undefined)}
+              data-tour="close" onClick={() => setTarget(undefined)}
             >
               ×
             </button>
@@ -1362,7 +1366,7 @@ function LiveSimilar({
               요청 목적 *
               <input
                 required
-                value={purpose}
+                data-tour="purpose" value={purpose}
                 onChange={(e) => setPurpose(e.target.value)}
               />
             </label>
@@ -1455,7 +1459,7 @@ function StatusTimeline({ share }: { share: LiveShare }) {
     </div>
   );
 }
-function LiveSharing({
+export function LiveSharing({
   school,
   shares,
   variables,
@@ -1480,7 +1484,7 @@ function LiveSharing({
       <div className="tabs">
         <button
           className={tab === "received" ? "active" : ""}
-          onClick={() => setTab("received")}
+          data-tour="received" onClick={() => setTab("received")}
         >
           받은 요청{" "}
           <b>
@@ -1493,7 +1497,7 @@ function LiveSharing({
         </button>
         <button
           className={tab === "sent" ? "active" : ""}
-          onClick={() => setTab("sent")}
+          data-tour="sent" onClick={() => setTab("sent")}
         >
           보낸 요청
         </button>
@@ -1505,9 +1509,9 @@ function LiveSharing({
         <div className="card-head">
           <div>
             <h2>
-              {tab === "received"
+              <span data-tour="inbox">{tab === "received"
                 ? "우리 학교가 받은 요청"
-                : "우리 학교가 보낸 요청"}
+                : "우리 학교가 보낸 요청"}</span>
             </h2>
             <p>화면 진입 시와 10초마다 상태를 자동으로 확인합니다.</p>
           </div>
@@ -1808,7 +1812,7 @@ function daysLeft(end?: string) {
     Math.ceil((new Date(end).getTime() - Date.now()) / 86400000),
   );
 }
-function LiveExternal({
+export function LiveExternal({
   school,
   shares,
   refresh,
@@ -1842,7 +1846,7 @@ function LiveExternal({
                 </div>
                 <span className={`status ${s.status}`}>{s.status}</span>
               </div>
-              <div className="dataset-number">
+              <div data-tour="count" className="dataset-number">
                 <b>{s.recordCount || 0}</b>
                 <span>승인 데이터 기록</span>
               </div>
@@ -1863,7 +1867,7 @@ function LiveExternal({
                 </div>
                 <div>
                   <dt>만료일</dt>
-                  <dd>{dateOnly(s.validEnd)}</dd>
+                  <dd data-tour="expiry">{dateOnly(s.validEnd)}</dd>
                 </div>
                 <div>
                   <dt>남은 사용 기간</dt>
@@ -2111,7 +2115,7 @@ function runPrediction(
     ),
   };
 }
-function LivePrediction({
+export function LivePrediction({
   school,
   own,
   shares,
@@ -2205,7 +2209,7 @@ function LivePrediction({
             전체 메뉴
             <input
               required
-              value={input.menu}
+              data-tour="menu" value={input.menu}
               onChange={(e) => setInput({ ...input, menu: e.target.value })}
               placeholder="예: 쌀밥, 된장국, 제육볶음"
             />
@@ -2324,7 +2328,7 @@ function LivePrediction({
             ))}
           </div>
         </fieldset>
-        <button className="primary full" disabled={busy}>
+        <button data-tour="predict" className="primary full" disabled={busy}>
           {busy ? "승인 데이터 확인 중…" : "예상 식수 인원 계산"}
         </button>
       </form>
@@ -2353,7 +2357,7 @@ function PredictionCard({ result }: { result: PredictionResult }) {
         {result.expected}
         <small>명</small>
       </strong>
-      <div className="range">
+      <div data-tour="range" className="range">
         권장 준비 범위{" "}
         <b>
           {result.low}~{result.high}명
@@ -2426,7 +2430,7 @@ function PredictionCard({ result }: { result: PredictionResult }) {
   );
 }
 
-function LiveSettings({
+export function LiveSettings({
   school,
   onSaved,
   flash,
@@ -2505,7 +2509,7 @@ function LiveSettings({
           <input
             type="number"
             min="1"
-            value={f.targets}
+            data-tour="schoolCount" value={f.targets}
             onChange={(e) => setF({ ...f, targets: +e.target.value })}
           />
         </label>
@@ -2541,7 +2545,7 @@ function LiveSettings({
         <label>
           생활 유형
           <select
-            value={f.commute}
+            data-tour="commute" value={f.commute}
             onChange={(e) => setF({ ...f, commute: e.target.value })}
           >
             <option>기숙형</option>

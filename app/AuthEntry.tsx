@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { getSupabase, hasSupabaseConfig } from "../lib/supabase/client";
 import { loadContext, signInWithGoogle } from "../lib/supabase/live-service";
 import type { LiveContext } from "../lib/live-types";
+import {GuideButton} from "./GuideButton";
 import { PrepPlanner } from "./PrepPlanner";
 import { LiveApp } from "./LiveApp";
 
@@ -124,7 +125,7 @@ export function AuthEntry({ demo }: { demo: ReactNode }) {
       </section>
       <section className="auth-panel">
         <div className="logo auth-logo">N</div>
-        <button className="ghost" onClick={()=>{openAccess("");setError("")}}>← 준비량 보기</button><h2>{access==="기록"?"급식 기록 확인":"학교 담당자 로그인"}</h2>
+        <button className="ghost" onClick={()=>{openAccess("");setError("")}}>← 준비량 보기</button><GuideButton topic="학교 등록"/><h2>{access==="기록"?"급식 기록 확인":"학교 담당자 로그인"}</h2>
         <p>같은 학교로 연결한 계정끼리 급식 기록을 공유합니다.</p>
         {configured && <form style={{display:"grid",gap:12,width:"100%"}} onSubmit={async e=>{
           e.preventDefault();

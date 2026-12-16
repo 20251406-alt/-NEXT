@@ -44,11 +44,11 @@ function Tile({ label, value, sub, tone = "green" }: { label: string; value: str
 }
 
 const EMPTY_SAVED: Saved={};
-export function WastePrediction({ school,teamId }: { school: SchoolLike;teamId?:string }) {
+export function WastePrediction({ school,teamId,practice }: { practice?:boolean; school: SchoolLike;teamId?:string }) {
   const {value:saved,set:setSaved,panel,loaded}=useTeam<Saved>(teamId,"waste",EMPTY_SAVED);
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    if(teamId)return;
+    if(teamId||practice)return;
     queueMicrotask(() => {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
@@ -56,7 +56,7 @@ export function WastePrediction({ school,teamId }: { school: SchoolLike;teamId?:
       } catch {}
       setReady(true);
     });
-  }, [teamId,setSaved]);
+  }, [teamId,setSaved,practice]);
   useEffect(() => {
     if (!ready) return;
     try {
@@ -79,14 +79,14 @@ export function WastePrediction({ school,teamId }: { school: SchoolLike;teamId?:
   };
 
   if(teamId&&!loaded)return panel;
-  if (!teamId&&!ready) return <section className="card"><p>잔반 자료를 불러오는 중입니다.</p></section>;
+  if (!teamId&&!ready&&!practice) return <section className="card"><p>잔반 자료를 불러오는 중입니다.</p></section>;
 
   return (
     <>{panel}
       <section className="card waste-intro">
         <div className="card-head">
           <div>
-            <h2>잔반은 수거 구간 단위로 예측합니다</h2>
+            <h2 data-tour="period">잔반은 수거 구간 단위로 예측합니다</h2>
             <p>
               잔반은 월·수·금에 2~3일치를 한 번에 수거하므로, 수거 구간마다 하루 평균 잔반(kg)을 결과로 놓고 그 기간의 메뉴 점수·매점·운동장·날씨 평균으로 설명합니다.
               변수별 가중치는 표준화 회귀계수로 계산합니다.
@@ -421,13 +421,13 @@ function CollectionsCard({
         <label>
           수거량
           <div className="suffix">
-            <input type="number" min={0} step="0.1" value={f.kg} onChange={(e) => setF({ ...f, kg: e.target.value })} />
+            <input type="number" min={0} step="0.1" data-tour="kg" value={f.kg} onChange={(e) => setF({ ...f, kg: e.target.value })} />
             <span>kg</span>
           </div>
         </label>
         <label className="wide">
           메모
-          <input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="예: 의무귀성 포함" />
+          <input data-tour="memo" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="예: 의무귀성 포함" />
         </label>
         <button className="primary" type="submit" disabled={!valid}>
           수거 기록 추가
@@ -565,7 +565,7 @@ function DailyCard({ data, update, opts }: { data: SchoolData; update: (fn: (d: 
     <section className="card">
       <div className="card-head">
         <div>
-          <h2>일별 자료</h2>
+          <h2 data-tour="daily">일별 자료</h2>
           <p>날짜를 고르고 값을 넣습니다. 이미 있는 날짜는 덮어씁니다. 표에서 &lsquo;수정&rsquo;을 누르면 그 날 값이 위로 올라옵니다.</p>
         </div>
       </div>
