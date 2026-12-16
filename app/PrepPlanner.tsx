@@ -225,13 +225,14 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
     } catch {}
   }, [settings, ready]);
 
+  const lunchPerGame=pilot?10:settings.perGame;
   const lunchEstimate=pilotStore(input.pref점심,false);
   const dinnerEstimate=pilotStore(input.pref저녁,true);
   const rows=MEALS.map((m,i)=>{
     const basis=input[`plan${m}`]??basisFor(m,date,settings);
     const away=Math.min(basis,input[m]??0);
     const games=m==="점심"?day.lunchGames:m==="저녁"?day.dinnerGames:0;
-    const row=calcMeal(m,basis,games,day.rain,day.store,away,input[`pref${m}`]??null,settings,m==="점심"?input.storeLunch??(pilot?lunchEstimate:undefined):m==="저녁"?input.storeDinner??(pilot?dinnerEstimate:undefined):undefined);
+    const row=calcMeal(m,basis,games,day.rain,day.store,away,input[`pref${m}`]??null,m==="점심"?{...settings,perGame:lunchPerGame}:settings,m==="점심"?input.storeLunch??(pilot?lunchEstimate:undefined):m==="저녁"?input.storeDinner??(pilot?dinnerEstimate:undefined):undefined);
     const model=models[i];
     if(model.rate!==null){
       // Blend the learned attendance estimate with the condition-based estimate.
@@ -327,7 +328,7 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
             {pilot&&field("storeDinner","저녁 대신 매점 (명)","시범 추정 "+dinnerEstimate+"명",9999)}
             {field("store","예상 매점 매출 (최고 대비 %)","자동 "+day.store+"%",150)}
           </div>
-          <p>계산 기준: 점심 경기 {rows[1].game}명, 점심 매점 {rows[1].store}명, 저녁 경기 {rows[2].game}명, 저녁 매점 {rows[2].store}명 차감. 직접 입력이 자동 조회보다 우선합니다.</p>
+          <p>계산 기준: {pilot&&<>점심 경기당 약 {lunchPerGame}명 결식 가정 · </>}점심 경기 {rows[1].game}명, 점심 매점 {rows[1].store}명, 저녁 경기 {rows[2].game}명, 저녁 매점 {rows[2].store}명 차감. 직접 입력이 자동 조회보다 우선합니다.</p>
           {pilot&&<p>매점 대체 인원은 전교생 기준 시범 추정입니다. 선호도가 낮을수록 점심 3~10명, 저녁 7~20명으로 가정합니다. 선호도 미입력 시 점심 7명, 저녁 13명입니다. 직접 입력한 인원이 우선하며 매출은 참고용입니다. 간식 구매는 제외하세요.</p>}
           <p>외출·귀성·늦잠 등으로 빠질 인원만 입력하세요. 운동장·매점과 중복 제외하지 마세요. 급식이 없으면 계획을 0으로 설정하세요.</p>
           {MEALS.map(m=><div className="form-grid three" key={m}>
@@ -378,7 +379,7 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
         </div>
         <ol className="prep-steps">
           <li>
-            <b>예상 식사 인원</b> = 계획 식수 − 운동장 경기 × {settings.perGame}명 (비 {settings.rainCancelMm}mm 이상이면 0) − 끼니별 매점 대체 인원{pilot?" (전교생 기준 · 직접 입력 또는 선호도 추정)":<> (저녁 미입력 시 매점 지수 ÷ 100 × {settings.storeSkipAt100}명)</>} − 빠지는 인원
+            <b>예상 식사 인원</b> = 계획 식수 − 운동장 경기 × {pilot?"(점심 "+lunchPerGame+"명 / 저녁 "+settings.perGame+"명)":settings.perGame+"명"} (비 {settings.rainCancelMm}mm 이상이면 0) − 끼니별 매점 대체 인원{pilot?" (전교생 기준 · 직접 입력 또는 선호도 추정)":<> (저녁 미입력 시 매점 지수 ÷ 100 × {settings.storeSkipAt100}명)</>} − 빠지는 인원
           </li>
           <li>
             <b>오차(σ)</b> = √( 계획 식수 × 먹을 비율 × 안 먹을 비율 + (결식 인원 × {settings.paramUncPct}%)² ). 앞부분은 학생마다 그날 먹을지 말지가 달라지는 정도, 뒷부분은 경기 및 매점 대체 인원 같은 가정값이 틀릴 수 있는 정도입니다.
@@ -490,7 +491,7 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
             </div>
           </label>
           <label>
-            경기 1건당 거르는 인원
+            {pilot?"저녁 및 4월 비교용 · ":""}경기 1건당 거르는 인원
             <div className="suffix">
               <input type="number" min={0} value={settings.perGame} onChange={(e) => set({ perGame: num(e.target.value) })} />
               <span>명</span>
@@ -546,7 +547,7 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
           </label>
         </div>
         <p className="muted-copy">
-          계획 식수는 4월 식단표 값, 경기 1건당 20명은 팀이 정한 값, {pilot?"매점 대체 인원은 실측 검증 전입니다.":<>매점 저녁 결식 {settings.storeSkipAt100}명은 임시 가정값입니다.</>} 실측 보정 시 기존 계산은 보정 전 기준입니다.</p>
+          계획 식수는 4월 식단표 값, 경기당 결식 인원은 팀 추정값, {pilot?"매점 대체 인원은 실측 검증 전입니다.":<>매점 저녁 결식 {settings.storeSkipAt100}명은 임시 가정값입니다.</>} 실측 보정 시 기존 계산은 보정 전 기준입니다.</p>
       </section>
       </details>
       </div>
