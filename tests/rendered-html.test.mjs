@@ -308,3 +308,18 @@ test("세 데모 학교에 충분하고 변동성 있는 급식 기록을 제공
   assert.match(app, /exam\?\.065:0/);
   assert.match(app, /geupsik-next-demo-v3/);
 });
+
+import {kitchenMode,reason} from "../lib/kitchen-mode.ts";
+test("예시·연습에는 저장 키가 없고 학교와 데모는 분리된다",()=>{
+ assert.equal(kitchenMode(undefined,"한일고").key,null);
+ assert.equal(kitchenMode("id","한일고",true).key,null);
+ assert.equal(kitchenMode("id","한일고").key,"meal-forecast-v1:id");
+ assert.equal(kitchenMode().key,"meal-forecast-v1:demo");
+});
+test("식수 근거에는 차감과 실제 보정량을 구분한다",()=>{
+ const row={basis:378,game:10,store:29,away:30,expected:309};
+ assert.equal(reason(row),"계획 378 − 운동장 10 − 매점 29 − 빠질 인원 30 = 309명");
+ assert.match(reason({...row,expected:313},false,6),/실측 6건 보정 \+4 = 313명/);
+ assert.equal(reason({...row,away:378,expected:0}),"계획 인원 이상 차감 · 0명 예상");
+ assert.equal(reason({...row,basis:0}),"급식 없음");
+});
