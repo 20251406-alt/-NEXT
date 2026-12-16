@@ -24,7 +24,7 @@ import {
   rejectShare,
   requestShare,
   revokeShare,
-  saveMeal,
+  saveMeal, quickMeal,
   setDatasetActive,
   signOut,
   toggleVariable,
@@ -205,7 +205,7 @@ export function LiveApp({
     setMobileNav(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
-  if(view==="준비량 계산") return <PrepPlanner key={school.id} teamId={school.id} kitchen={school.name} records={meals} syncing={loading}
+  if(view==="준비량 계산") return <PrepPlanner key={school.id} teamId={school.id} kitchen={school.name} records={meals} syncing={loading} save={async m=>{await quickMeal(school.id,m);await refresh(true)}}
     open={action=>go(action==="기록"?"급식 기록 입력":"대시보드")}/>;
   return (
     <div className="app-shell live-shell">

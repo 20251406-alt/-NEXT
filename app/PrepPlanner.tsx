@@ -1,5 +1,7 @@
 "use client";
 import "./kitchen.css";
+import {QuickMeal,type Entry} from "./QuickMeal";
+import {fit} from "../lib/meal-fit";
 import {useTeam} from "./Team";
 
 import { useEffect, useMemo, useState } from "react";
@@ -132,7 +134,7 @@ function aprilSummary(s: Settings) {
 function koreanDate(offset=0){
   return new Date(Date.now()+9*3600000+offset*86400000).toISOString().slice(0,10);
 }
-export function PrepPlanner({teamId,kitchen,open,records,syncing}:{records?:{id:string;date:string;mealTime:string;prepared:number;actual:number}[];syncing?:boolean;teamId?:string;kitchen?:string;open?:(action:string)=>void}) {
+export function PrepPlanner({teamId,kitchen,open,records,syncing,save}:{save?:(entry:Entry)=>Promise<void>;records?:{id:string;date:string;mealTime:string;prepared:number;actual:number;target:number;waste:number}[];syncing?:boolean;teamId?:string;kitchen?:string;open?:(action:string)=>void}) {
   const [history,showHistory]=useState(false);
   const [today,setToday]=useState(koreanDate);
   useEffect(()=>{
@@ -156,7 +158,22 @@ export function PrepPlanner({teamId,kitchen,open,records,syncing}:{records?:{id:
     try{localStorage.setItem(key,JSON.stringify(next));status("이 브라우저에 저장됨");}
     catch{status("저장 실패 · 현재 화면에서만 반영됩니다.");}
   };
-  const day=forecast(date,input,settings);
+  const hanil=kitchen?.includes("한일고")??!teamId;
+  type Feed={date:string;rain?:number;event?:string;schedule?:string;menus?:Record<string,string>};
+  const [feed,receive]=useState<Feed>();
+  useEffect(()=>{
+    if(!hanil)return;
+    const controller=new AbortController();
+    const get=()=>fetch("/api/hanil?date="+date,{signal:controller.signal})
+      .then(r=>r.ok?r.json():{date}).then(v=>{if(!controller.signal.aborted)receive(v)})
+      .catch(()=>{if(!controller.signal.aborted)receive({date})});
+    void get();
+    const id=setInterval(get,3600000);
+    return ()=>{controller.abort();clearInterval(id)};
+  },[date,hanil]);
+  const auto=hanil&&feed?.date===date?feed:undefined;
+  const day=forecast(date,{...input,rain:input.rain??auto?.rain,event:input.event??auto?.event},settings);
+  const models=MEALS.map(m=>fit(records??[],m,date,today));
   const field=(name:Exclude<keyof Conditions,"event">,title:string,hint:string,max=999,step=1)=>
     <label>{title}<input type="number" min={0} max={max} step={step} placeholder={hint} value={input[name]??""}
       onChange={e=>change({[name]:e.target.value===""?undefined:Math.min(max,Number((Math.round(num(e.target.value)/step)*step).toFixed(1)))})}/></label>;
@@ -178,11 +195,21 @@ export function PrepPlanner({teamId,kitchen,open,records,syncing}:{records?:{id:
     } catch {}
   }, [settings, ready]);
 
-  const rows=MEALS.map(m=>{
+  const rows=MEALS.map((m,i)=>{
     const basis=input[`plan${m}`]??basisFor(m,date,settings);
     const away=Math.min(basis,input[m]??0);
     const games=m==="점심"?day.lunchGames:m==="저녁"?day.dinnerGames:0;
     const row=calcMeal(m,basis,games,day.rain,day.store,away,input[`pref${m}`]??null,settings);
+    const model=models[i];
+    if(model.rate!==null){
+      // Blend the learned attendance estimate with the condition-based estimate.
+      const weight=model.n/(model.n+5);
+      row.expected=Math.min(basis-away,Math.round((1-weight)*row.expected+weight*(basis-away)*model.rate));
+      row.prepare=Math.min(basis-away,row.expected+Math.ceil(Math.max(row.sigma*(Z[String(settings.shortRiskPct)]??1.645),model.mae??0)));
+      row.buffer=row.prepare-row.expected;
+      row.diff=basis-row.prepare;
+      row.cutKg=row.cutG*row.prepare/1000;
+    }
     if(row.prepare>basis-away){
       const prepare=basis-away;
       return {...row,prepare,diff:basis-prepare,buffer:prepare-row.expected,cutKg:row.cutG*prepare/1000};
@@ -209,11 +236,12 @@ export function PrepPlanner({teamId,kitchen,open,records,syncing}:{records?:{id:
       {bar}
       {history && <section className="khistory">
         <h1>급식 기록</h1>
+        {save&&records&&!syncing&&(date===today?<QuickMeal key={today} date={today} save={save} existing={records.filter(r=>r.date===today).map(r=>r.mealTime)} rows={rows.map((r,i)=>({...r,menu:auto?.menus?.[i+1]??""}))}/>:<button onClick={()=>pick("오늘")}>오늘 실측 간편 입력</button>)}
         {records ? <>
           <button onClick={()=>open?.("기록")}>기록 입력·수정</button>
           {!records.length && <p>{syncing?"불러오는 중…":"표시할 기록이 없습니다."}</p>}
           {[...records].sort((a,b)=>b.date.localeCompare(a.date)).map(r=>
-            <div key={r.id}><b>{r.date} {r.mealTime}</b><span>준비 {r.prepared}인분 · 식사 {r.actual}명</span></div>)}
+            <div key={r.id}><b>{r.date} {r.mealTime}</b><span>준비 {r.prepared}인분 · 식사 {r.actual}명 · 잔반 {r.waste}kg</span></div>)}
         </> : <><p>학교 기록을 보려면 로그인해 주세요.</p><button onClick={()=>open?.("기록")}>학교 계정으로 로그인</button></>}
       </section>}
       <div hidden={history}>
@@ -222,7 +250,7 @@ export function PrepPlanner({teamId,kitchen,open,records,syncing}:{records?:{id:
         <h1>{title} 식수 예측</h1></div>
         <div className="kdays">{["오늘","내일"].map(t=><button key={t} aria-pressed={title===t} onClick={()=>{pick(t);status("")}}>{t}</button>)}</div>
       </div>
-      <p className="knote">4월 {day.reference} {day.count}일 참고{changed?" · 직접 입력 반영":""} · 실제 식수 자료가 없는 추정치입니다.</p>
+      <p className="knote">4월 {day.reference} {day.count}일 참고{changed?" · 직접 입력 반영":""} · {models.some(m=>m.rate!==null)?"일부 또는 전체 끼니에 실측 보정 적용":"실측 보정 전 추정치"}</p>
       <div className="kmeals" aria-live="polite">{rows.map((r,i)=>
         <article key={r.meal}>
           <h2><svg width="36" height="36" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" aria-hidden="true">
@@ -230,23 +258,33 @@ export function PrepPlanner({teamId,kitchen,open,records,syncing}:{records?:{id:
           </svg>{r.meal}</h2>
           <div><strong>{fmt(r.expected)}</strong> 명 예상</div>
           <p><b>준비 {fmt(r.prepare)}인분</b> · 여유 {fmt(r.buffer)}인분</p>
-          <small style={{fontSize:16,color:"#49675e"}}>{!r.basis?"급식 없음":r.meal==="아침"&&input.아침===undefined?"결식 정보 없음 · 계획 인원":`계획 ${r.basis}명 중 ${r.basis-r.expected}명 제외`}</small>
+          <small style={{fontSize:16,color:"#49675e"}}>{!r.basis?"급식 없음":models[i].rate!==null?"실측 "+models[i].n+"건 반영":r.meal==="아침"&&input.아침===undefined?"결식 정보 없음 · 계획 인원":`계획 ${r.basis}명 중 ${r.basis-r.expected}명 제외`}</small>
         </article>)}</div>
+      <details className="kfold"><summary>날씨·학사일정·식단 {hanil?(input.rain!==undefined?" · 직접 입력":auto?.rain!=null?" · 강수 "+auto.rain+"mm":auto?" · 예보 없음":" · 조회 중"):""}</summary>
+        <section className="card prep-card">
+          {hanil&&<><p>정안면 강수량: {input.rain??auto?.rain??"미확인"} {day.rain||auto?.rain===0||input.rain===0?"mm":""} · <a href="https://open-meteo.com/">Open-Meteo</a></p>
+          <p>나이스 일정: {auto?.schedule||"미확인"} · 적용: {(input.event??auto?.event)||"일반"}</p>
+          {MEALS.map((m,i)=><p key={m}>{m} · {auto?.menus?.[i+1]||"식단 미확인"}</p>)}
+          <p>식단은 확인용입니다. 조회되지 않아도 급식이 없는 것으로 처리하지 않습니다. 휴업·귀성은 계획 인원을 확인하세요.</p></>}
+          <h2>실측 보정과 오차</h2>
+          {MEALS.map((m,i)=><p key={m}>{m} · {models[i].n}건 · {models[i].mae===null?"검증 대기":"참여율 모형 평균 절대오차 "+fmt(models[i].mae!,1)+"명 ("+models[i].tests+"건)"}</p>)}
+          <p>오늘과 예측일 이전의 실제 인원 1명~계획 인원 기록만 사용합니다. 같은 끼니의 중복 날짜는 제외합니다. 5건부터 최근 참여율을 기존 추정에 섞습니다. 오차는 각 날짜 이전 기록으로 계산한 참여율 모형 기준이며 최종 혼합 예측의 오차는 아닙니다.</p>
+        </section></details>
       <details className="kfold"><summary>일정·현재 정보 입력</summary>
         <section className="card prep-card">
           <h2>{label(date)} 급식 조건</h2>
           <p>빈칸은 자동 추정, 0은 없음입니다. 날짜별로 이 브라우저에만 저장됩니다.</p>
           <div className="form-grid three">
             <label>급식 날짜<input type="date" value={date} onChange={e=>{if(e.target.value)pick(e.target.value);status("")}}/></label>
-            <label>학사일정<select value={input.event??""} onChange={e=>change({event:e.target.value||undefined})}>
-              <option value="">일반 일정</option>{["시험","행사","귀성"].map(t=><option key={t}>{t}</option>)}
+            <label>학사일정<select value={input.event??"auto"} onChange={e=>change({event:e.target.value==="auto"?undefined:e.target.value})}>
+              <option value="auto">자동</option><option value="">일반 일정</option>{["시험","행사","귀성"].map(t=><option key={t}>{t}</option>)}
             </select></label>
             {field("rain","예상 강수량 (mm)","과거 경기일 강수 반영",1000,0.1)}
             {field("lunchGames","점심 운동장 경기 (건)","과거 예약률 적용",20)}
             {field("dinnerGames","저녁 운동장 경기 (건)","과거 예약률 적용",20)}
             {field("store","예상 매점 매출 (최고 대비 %)","자동 "+day.store+"%",150)}
           </div>
-          <p>계산 기준: 점심 경기 {rows[1].game}명, 저녁 경기 {rows[2].game}명, 저녁 매점 {rows[2].store}명 차감. 실시간 예보·일정 연동은 없습니다.</p>
+          <p>계산 기준: 점심 경기 {rows[1].game}명, 저녁 경기 {rows[2].game}명, 저녁 매점 {rows[2].store}명 차감. 직접 입력이 자동 조회보다 우선합니다.</p>
           <p>외출·귀성·늦잠 등으로 빠질 인원만 입력하세요. 운동장·매점과 중복 제외하지 마세요. 급식이 없으면 계획을 0으로 설정하세요.</p>
           {MEALS.map(m=><div className="form-grid three" key={m}>
             {field(`plan${m}`,m+" 계획 (명)",String(basisFor(m,date,settings)),9999)}
@@ -464,9 +502,7 @@ export function PrepPlanner({teamId,kitchen,open,records,syncing}:{records?:{id:
           </label>
         </div>
         <p className="muted-copy">
-          계획 식수는 4월 식단표 값, 경기 1건당 20명은 팀이 정한 값, 매점 저녁 결식 {settings.storeSkipAt100}명은 임시 가정값입니다. 끼니별 실제 인원 기록이 30끼 이상 쌓이면 20명·{settings.storeSkipAt100}명은 실제 인원으로 다시 계산하고, 오차 σ는 (실제 인원 − 예상 인원)의
-          표준편차로 바꿉니다.
-        </p>
+          계획 식수는 4월 식단표 값, 경기 1건당 20명은 팀이 정한 값, 매점 저녁 결식 {settings.storeSkipAt100}명은 임시 가정값입니다. 실측 보정 시 기존 계산은 보정 전 기준입니다.</p>
       </section>
       </details>
       </div>
