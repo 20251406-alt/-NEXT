@@ -178,7 +178,7 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
     return ()=>clearInterval(timer);
   },[]);
   const {value:settings,set:setSettings,panel,loaded}=useTeam<Settings>(teamId,"prep",DEFAULT_SETTINGS);
-  const [selected,pick]=useState(pilot&&!practice&&pilotDays[today]?"오늘":"내일");
+  const [selected,pick]=useState(pilot&&!practice&&pilotMenus[today]?"오늘":"내일");
   const date=selected==="내일"?koreanDate(1):selected==="오늘"?today:selected;
   const mode=pilot&&!practice?{mode:"pilot",badge:"한일고 시범 운영",key:"hanil-pilot:conditions",info:"이 기기의 현재 브라우저에만 저장됩니다."}:kitchenMode(teamId,kitchen,practice);
   const key=mode.key;
