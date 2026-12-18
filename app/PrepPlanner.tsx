@@ -43,7 +43,18 @@ const pilotMenus:Record<string,string[]>={
     "차조밥 · 전복살미역국 · 고추장멸치볶음 · 훈제오리양배추볶음 · 보쌈김치 · 사과 · 고칼슘글레이즈츄잉도넛",
     "흑미밥 · 팽이미소장국 · 치커리무침 · 로제감자옹떡 · 간장파닭강정 · 깍두기 · 한라봉",
     "닭가슴살카레볶음밥 · 부대햄볶음 · 미니새송이버섯조림 · 분식집떡꼬치 · 오이소박이 · 자오복주스"
-  ]
+  ],
+  "2026-12-19":[
+    "친환경백미밥 · 원조장터순대국밥 · 양파어묵볼조림 · 연두부&간장 · 배추김치 · 방울토마토 · 꿀고구마파이",
+    "친환경찰보리밥 · 강릉짬뽕순두부 · 모듬열대과일 · 토마토달걀볶음 · 누룽지찹쌀꿔바로우 · 배추김치",
+    "칼슘기장밥 · 아욱된장국 · 시금치무침 · 단호박고로케&할리피뇨갈릭마요 · 고추장삼겹살 · 배추김치"
+  ],
+  "2026-12-20":[
+    "소고기야채죽 · 톡톡토네이도소시지 · 깍두기 · 귤 · 원조감자빵 · 첵스초코&우유",
+    "친환경백미밥 · 낙지수제비국 · 도토리묵무침 · 백고추등심잡채&꽃빵 · 배추김치 · 가마보꼬야채어묵바",
+    "흑미밥 · 쇠고기배추국 · 마라로제찜닭 · 대파고기만두 · 리코타황도샐러드 · 배추김치"
+  ],
+  "2026-12-21":["친환경찰보리밥 · 경상도식소고기뭇국 · 수제건파래볶음 · 숙주돼지고기볶음 · 배추김치 · 사과 · 잔망루피초코링요거트"]
 };
 // Pilot assumptions: whole-school counts per meal, not percentages.
 function pilotStore(score:number|undefined,dinner:boolean){
@@ -291,7 +302,7 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
         <div className="kdays dated">{["오늘","내일"].map(t=><button data-tour={t} key={t} aria-pressed={title===t} onClick={()=>{pick(t);status("")}}>{t} <span>{monthDay(t==="오늘"?today:koreanDate(1))}</span></button>)}</div>
       </div>
       {pilot?<section className="simpleMeals" aria-label="급식 대상 인원">
-        {today<"2026-12-17"&&<div className="trialDates">{Object.keys(pilotDays).map(d=><button key={d} aria-pressed={date===d} onClick={()=>{pick(d);status("")}}>12/{d.slice(-2)} 시범</button>)}</div>}
+        {today<="2026-12-21"&&<div className="trialDates" style={{flexWrap:"wrap"}}>{Object.keys(pilotMenus).filter(d=>d!==today&&d!==koreanDate(1)).map(d=><button key={d} aria-pressed={date===d} onClick={()=>{pick(d);status("")}}>{monthDay(d)}</button>)}</div>}
         <h2>귀가·결석자를 뺀 인원을 입력하세요</h2>
         <p>축구·매점 인원은 따로 빼지 마세요. 입력하면 바로 계산돼요.</p>
         <div className="simpleGrid">{[1,2,0].map(i=>{
@@ -333,7 +344,7 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
           <p>나이스 일정: {auto?.schedule||"미확인"} · 적용: {(input.event??auto?.event)||"일반"}</p>
           {MEALS.map((m,i)=><p key={m}>{m} · {menuFor(i)||"식단 미확인"}</p>)}
           <p>식단은 확인용입니다. 조회되지 않아도 급식이 없는 것으로 처리하지 않습니다. 휴업·귀성은 계획 인원을 확인하세요.</p></>}
-          {preset&&<p>자동 조회가 안 된 끼니는 한일리안 식단표 기준입니다. 알레르기 번호는 생략했습니다.</p>}
+          {pilot&&pilotMenus[date]&&<p>자동 조회가 안 된 끼니는 한일리안 식단표 기준입니다. 알레르기 번호는 생략했습니다.</p>}
           {preset&&<p>축구 예약: 점심 {day.lunchGames}건 · 저녁 {day.dinnerGames}건 / 참고 매출 {day.store}%</p>}
           <h2>실측 보정과 오차</h2>
           {MEALS.map((m,i)=><p key={m}>{m} · {models[i].n}건 · {models[i].mae===null?"검증 대기":"참여율 모형 평균 절대오차 "+fmt(models[i].mae!,1)+"명 ("+models[i].tests+"건)"}</p>)}
