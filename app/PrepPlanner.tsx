@@ -97,6 +97,7 @@ const APRIL_WASTE_KG = 4380;
 const num = (v: string, min = 0) => Math.max(min, Number(v) || 0);
 const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
 const dow = (s: string) => new Date(`${s}T00:00:00Z`).getUTCDay();
+const monthDay=(d:string)=>Number(d.slice(5,7))+"월 "+Number(d.slice(8,10))+"일";
 const label = (s: string) => (s ? `${Number(s.slice(5, 7))}/${Number(s.slice(8, 10))} (${WEEK[dow(s)]})` : "");
 const isWeekend = (s: string) => !!s && (dow(s) === 0 || dow(s) === 6);
 const fmt = (n: number, d = 0) => n.toLocaleString("ko-KR", { maximumFractionDigits: d, minimumFractionDigits: d });
@@ -286,9 +287,8 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
       <div className="kintro">
         <div><p className="kidentity"><b data-mode={mode.mode}>{mode.badge}</b>
           {pilot?"실측 검증 전 추정치":practice?mode.info:teamId?(kitchen??"우리 학교")+" · 예측값 · 실제 식수 기록이 아닙니다":kitchen?kitchen+" · 시범 예측 · 실제 학교 기록이 아닙니다":"데모 화면 · 입력값은 이 브라우저에만 저장됩니다"}</p>
-          <p>{day.date.replaceAll("-",".")} ({WEEK[dow(day.date)]})</p>
-        <h1>{title} 식수 예측</h1></div>
-        <div className="kdays">{["오늘","내일"].map(t=><button data-tour={t} key={t} aria-pressed={title===t} onClick={()=>{pick(t);status("")}}>{t}</button>)}</div>
+        <h1>{monthDay(day.date)} ({WEEK[dow(day.date)]}) 식수 예측</h1></div>
+        <div className="kdays dated">{["오늘","내일"].map(t=><button data-tour={t} key={t} aria-pressed={title===t} onClick={()=>{pick(t);status("")}}>{t} <span>{monthDay(t==="오늘"?today:koreanDate(1))}</span></button>)}</div>
       </div>
       {pilot?<section className="simpleMeals" aria-label="급식 대상 인원">
         {today<"2026-12-17"&&<div className="trialDates">{Object.keys(pilotDays).map(d=><button key={d} aria-pressed={date===d} onClick={()=>{pick(d);status("")}}>12/{d.slice(-2)} 시범</button>)}</div>}
