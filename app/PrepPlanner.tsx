@@ -265,7 +265,7 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
   const title=day.date===today?"오늘":day.date===koreanDate(1)?"내일":label(day.date);
   const bar=kitchen && <div className="kbar">
     <div><i aria-hidden="true"/>급식 NEXT</div>
-    <button data-tour={history?"back":"history"} aria-pressed={history} onClick={()=>showHistory(!history)}>{history?"준비량 보기":"급식 기록"}</button>
+    <button data-tour={history?"back":"history"} aria-pressed={history} onClick={()=>showHistory(!history)}>{history?(pilot?"예상 식수 보기":"준비량 보기"):"급식 기록"}</button>
     {!practice&&<GuideButton topic={history?"급식 기록":"준비량 계산"} first/>}{open&&<button data-tour="manage" onClick={()=>open?.("관리")}>{teamId?"전체 메뉴":"로그인"}</button>}
   </div>;
   if(teamId&&!loaded)return <main className="khome">{bar}{panel}</main>;
@@ -303,12 +303,8 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
               onChange={e=>change({[`plan${m}`]:e.target.value===""?undefined:Math.max(0,Math.min(9999,Math.round(Number(e.target.value))))})}/> 명</span>
             </label>
             <div className="mealOutput" data-tour={m+"결과"} aria-live="polite">
-              <small>{direct?"입력한 인원 기준":"임시 인원 기준"} · {r.basis}명</small>
-              {r.basis===0?<p>급식 없음</p>:<>
-                <p>예상 식수 <span><strong>{fmt(r.expected)}</strong> 명</span></p>
-                <p>준비량 <span><strong>{fmt(r.prepare)}</strong> 인분</span></p>
-                <small>여유 {r.buffer}인분 포함</small>
-              </>}
+              <small>{direct?"입력한 인원 기준":"임시 인원 기준"}</small>
+              {r.basis===0?<p>급식 없음</p>:<p>예상 식수 <span><strong>{fmt(r.expected)}</strong> 명</span></p>}
             </div>
             <details><summary data-tour={m+"근거"}>식단과 계산 근거</summary>
               <p>{menuFor(i)||"식단 미확인"}</p>
@@ -373,7 +369,7 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
           <span role="status">{saved}</span>
         </section>
       </details>
-      <details className="kfold"><summary data-tour="math">계산 내역과 기준</summary>
+      {!pilot&&<details className="kfold"><summary data-tour="math">계산 내역과 기준</summary>
       {panel}
       <section className="prep-result">
         <div data-tour="total" className="prep-head">
@@ -582,7 +578,7 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
         <p className="muted-copy">
           계획 식수는 화면에 표시된 끼니별 기준값, 경기당 결식 인원은 팀 추정값, {pilot?"매점 대체 인원은 실측 검증 전입니다.":<>매점 저녁 결식 {settings.storeSkipAt100}명은 임시 가정값입니다.</>} 실측 보정 시 기존 계산은 보정 전 기준입니다.</p>
       </section>
-      </details>
+      </details>}
       </div>
     </div>
   );

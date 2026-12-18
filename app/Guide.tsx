@@ -54,13 +54,13 @@ export default function Guide(){
     <small>급식 NEXT　/　사용법 안내</small>
     {mode==="welcome"?<>
      <h2>처음 사용하시나요? 주요 기능을 안내해 드릴까요?</h2>
-     <p>내일 준비량을 확인하고 오늘 식사 인원을 입력해 보세요. 연습 내용은 학교에 저장되지 않아요.</p>
+     <p>내일 예상 식수을 확인하고 오늘 식사 인원을 입력해 보세요. 연습 내용은 학교에 저장되지 않아요.</p>
      <button className="go" onClick={()=>start("주요 기능")}>사용법 배우기</button><button onClick={stop}>나중에 하기</button>
     </>:mode==="choose"?<>
      <h2>무엇을 연습할까요?</h2><p>연습 중 입력한 값은 실제 기록에 남지 않아요.</p>
      <button className="go" onClick={()=>start("주요 기능")}>주요 기능 전체 배우기</button>
-     {topic!=="주요 기능"&&<button onClick={()=>start(topic)}>이 기능 사용법 배우기 · {topic}</button>}
-     <div className="gd-list">{Object.keys(lessons).filter(t=>(process.env.NEXT_PUBLIC_MULTI_SCHOOL==="true"||["준비량 계산","급식 기록"].includes(t))&&t!==topic&&t!=="주요 기능").map(t=><button key={t} onClick={()=>start(t)}>{t}</button>)}</div>
+     {topic!=="주요 기능"&&<button onClick={()=>start(topic)}>이 기능 사용법 배우기 · {topic==="준비량 계산"?"예상 식수":topic}</button>}
+     <div className="gd-list">{Object.keys(lessons).filter(t=>(process.env.NEXT_PUBLIC_MULTI_SCHOOL==="true"||["준비량 계산","급식 기록"].includes(t))&&t!==topic&&t!=="주요 기능").map(t=><button key={t} onClick={()=>start(t)}>{t==="준비량 계산"?"예상 식수":t}</button>)}</div>
      <button onClick={stop}>종료</button>
     </>:<>
      <h2>{skipped?"안내를 마쳤어요":"축하합니다! 연습을 마쳤어요."}</h2>
