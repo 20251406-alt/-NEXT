@@ -1,4 +1,5 @@
 "use client";
+import {menuPreference} from "../lib/menu-preference";
 import {GuideButton} from "./GuideButton";
 import "./kitchen.css";
 import {QuickMeal,type Entry} from "./QuickMeal";
@@ -31,7 +32,7 @@ type Settings = {
   servingG: number | null; // 1인분 무게 (g)
 };
 
-type Conditions = Partial<Record<"seniors"|"storeLunch"|"storeDinner"|"lunchGames"|"dinnerGames"|"rain"|"store"|Meal| `plan${Meal}` | `pref${Meal}`,number>> & {event?:string};
+type Conditions = Partial<Record<"seniors"|"storeLunch"|"storeDinner"|"lunchGames"|"dinnerGames"|"rain"|"store"|Meal| `plan${Meal}` | `pref${Meal}`,number>> & {event?:string;menuLunch?:string;menuDinner?:string};
 // Only school-approved aggregate defaults belong in this public bundle.
 const pilotMenus:Record<string,string[]>={
   "2026-12-17":[
@@ -191,6 +192,8 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
   })},[key]);
   const preset=pilot?pilotDays[date]:undefined;
   const input:Conditions={...preset,...calendar[date]};
+  if(input.menuLunch?.trim()&&calendar[date]?.pref점심===undefined)delete input.pref점심;
+  if(input.menuDinner?.trim()&&calendar[date]?.pref저녁===undefined)delete input.pref저녁;
   const change=(patch:Conditions,reset=false)=>{
     const next={...calendar,[date]:reset?(preset??{}):{...input,...patch}};
     update(next);
@@ -212,13 +215,14 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
     return ()=>{controller.abort();clearInterval(id)};
   },[date,hanil]);
   const auto=hanil&&feed?.date===date?feed:undefined;
-  const menuFor=(i:number)=>auto?.menus?.[i+1]||(pilot&&pilotMenus[date]?.[i])||"";
+  const typed=(i:number)=>i===1?input.menuLunch:i===2?input.menuDinner:undefined;
+  const menuFor=(i:number)=>typed(i)?.trim()||auto?.menus?.[i+1]||(pilot&&pilotMenus[date]?.[i])||"";
   const day=forecast(date,{...input,rain:input.rain??auto?.rain,event:input.event??auto?.event},settings);
   if(preset&&input.store===undefined)day.store=forecast(date,{},settings).store;
   const models=MEALS.map(m=>fit(records??[],m,date,today));
-  const field=(name:Exclude<keyof Conditions,"event">,title:string,hint:string,max=999,step=1)=>
+  const field=(name:Exclude<keyof Conditions,"event"|"menuLunch"|"menuDinner">,title:string,hint:string,max=999,step=1)=>
     <label>{title}<input data-tour={name} type="number" min={0} max={max} step={step} placeholder={hint} value={input[name]??""}
-      onChange={e=>change({[name]:e.target.value===""?undefined:Math.min(max,Number((Math.round(num(e.target.value)/step)*step).toFixed(1)))})}/></label>;
+      onChange={e=>change({[name]:e.target.value===""?undefined:Math.min(max,Number((Math.round(num(e.target.value)/step)*step).toFixed(step===0.01?2:1)))})}/></label>;
   const [ready, setReady] = useState(false);
   useEffect(() => {
     if(teamId||kitchen||practice)return;
@@ -238,8 +242,11 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
   }, [settings, ready]);
 
   const lunchPerGame=pilot?10:settings.perGame;
-  const lunchEstimate=pilotStore(input.pref점심,false);
-  const dinnerEstimate=pilotStore(input.pref저녁,true);
+  const predicted=MEALS.map((_,i)=>pilot?menuPreference(i,menuFor(i)):null);
+  const manual=(i:number)=>input[`pref${MEALS[i]}`];
+  const scoreFor=(i:number)=>manual(i)??predicted[i]?.score;
+  const lunchEstimate=pilotStore(scoreFor(1),false);
+  const dinnerEstimate=pilotStore(scoreFor(2),true);
   // April boarding meal count is a proxy, not an enrolment register.
   const cohort=Math.round(378/3);
   const remaining=input.seniors??25;
@@ -248,7 +255,7 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
     const basis=input[`plan${m}`]??adjusted(m,n);
     const away=pilot&&input[`plan${m}`]!==undefined?0:Math.min(basis,input[m]??0);
     const games=m==="점심"?day.lunchGames:m==="저녁"?day.dinnerGames:0;
-    const row=calcMeal(m,basis,games,day.rain,day.store,away,input[`pref${m}`]??null,m==="점심"?{...settings,perGame:lunchPerGame}:settings,m==="점심"?input.storeLunch??(pilot?lunchEstimate:undefined):m==="저녁"?input.storeDinner??(pilot?dinnerEstimate:undefined):undefined);
+    const row=calcMeal(m,basis,games,day.rain,day.store,away,scoreFor(i)??null,m==="점심"?{...settings,perGame:lunchPerGame}:settings,m==="점심"?input.storeLunch??(pilot?lunchEstimate:undefined):m==="저녁"?input.storeDinner??(pilot?dinnerEstimate:undefined):undefined);
     const model=models[i];
     if(model.rate!==null){
       // Blend the learned attendance estimate with the condition-based estimate.
@@ -315,6 +322,7 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
             </div>
             <details><summary>아침 식단 보기</summary><p>{menuFor(i)||"식단 미확인"}</p></details>
           </article>;
+          const prediction=predicted[i];
           const direct=input[`plan${m}`]!==undefined;
           return <article key={m}>
             <label><b>{m}</b> 대상 인원
@@ -325,9 +333,15 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
               <small>{direct?"입력한 인원 기준":"임시 인원 기준"}</small>
               {r.basis===0?<p>급식 없음</p>:<p>예상 식수 <span><strong>{fmt(r.expected)}</strong> 명</span></p>}
             </div>
-            <details><summary data-tour={m+"근거"}>식단과 계산 근거</summary>
-              <p>{menuFor(i)||"식단 미확인"}</p>
-              {r.pref!==null&&<p>선호도 {r.pref} / 5점</p>}
+            <details><summary data-tour={m+"근거"}>메뉴 입력 · 선호도와 계산 근거</summary>
+              <p>등록 식단: {auto?.menus?.[i+1]||pilotMenus[date]?.[i]||"미확인"}</p>
+              <textarea aria-label={m+" 메뉴 입력"} data-tour={m+"메뉴"} rows={2} maxLength={400} style={{width:"100%",fontSize:17,padding:10,border:"1px solid #679685",borderRadius:10,marginTop:10}} placeholder="예: 제육볶음, 달걀말이" value={typed(i)??""}
+                onChange={e=>change({[i===1?"menuLunch":"menuDinner"]:e.target.value,[`pref${m}`]:e.target.value.trim()?undefined:preset?.[`pref${m}`]})}/>
+              <div role="status" data-tour={m+"선호도"}>
+                {prediction&&prediction.count>0?<p><b>한 끼 예상 선호도 {prediction.score.toFixed(2)} / 5점</b><br/>4월 유사 식단 {prediction.count}건 참고</p>:<p>{prediction?"유사 식단 없음 · 끼니 평균 "+prediction.score.toFixed(2)+"점으로 추정":"메뉴를 입력하면 선호도를 추정해요."}</p>}
+                {manual(i)!==undefined&&<p>입력된 선호도 {manual(i)}점 우선 적용</p>}
+              </div>
+              <small>한 끼 전체를 추정한 참고값입니다. 메뉴를 바꾸면 자동으로 계산합니다. 비우면 등록 식단으로 돌아갑니다.</small>
               <p>{reason(r,false,models[i].rate===null?0:models[i].n)}</p>
               {preset&&!direct&&<p>고3 약 {cohort}명 중 {remaining}명 잔류 가정{input.seniors===undefined&&<> · 20~30명 잔류 시 예상 식수 {estimate(m,i,20).expected}~{estimate(m,i,30).expected}명</>}</p>}
             </details>
@@ -376,7 +390,7 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
             {field("store","예상 매점 매출 (최고 대비 %)","자동 "+day.store+"%",150)}
           </div>
           <p>계산 기준: {pilot&&<>점심 경기당 약 {lunchPerGame}명 결식 가정 · </>}점심 경기 {rows[1].game}명, 점심 매점 {rows[1].store}명, 저녁 경기 {rows[2].game}명, 저녁 매점 {rows[2].store}명 차감. 직접 입력이 자동 조회보다 우선합니다.</p>
-          {pilot&&<p>매점 대체 인원은 전교생 기준 시범 추정입니다. 선호도가 낮을수록 점심 3~10명, 저녁 7~20명으로 가정합니다. 선호도 미입력 시 점심 7명, 저녁 13명입니다. 직접 입력한 인원이 우선하며 매출은 참고용입니다. 간식 구매는 제외하세요.</p>}
+          {pilot&&<p>매점 대체 인원은 전교생 기준 시범 추정입니다. 선호도가 낮을수록 점심 3~10명, 저녁 7~20명으로 가정합니다. 선호도 추정 불가 시 점심 7명, 저녁 13명입니다. 직접 입력한 인원이 우선하며 매출은 참고용입니다. 간식 구매는 제외하세요.</p>}
           {preset&&<p>4월 아침 계획 378명을 세 학년으로 나눠 고3을 약 126명으로 추정했습니다. 고3 귀가자는 다시 빼지 마세요. 끼니별 계획을 입력하면 그 인원을 그대로 씁니다.</p>}
           <p>외출·귀성·늦잠 등으로 빠질 인원만 입력하세요. 운동장·매점과 중복 제외하지 마세요. 급식이 없으면 계획을 0으로 설정하세요.</p>
           {MEALS.filter(m=>!pilot||m!=="아침").map(m=><div className="form-grid three" key={m}>
