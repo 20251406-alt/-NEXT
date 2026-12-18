@@ -90,9 +90,7 @@
 .simpleGrid input:focus{outline:3px solid #89d9ba;outline-offset:2px}
 .mealOutput{background:#edf7f1;border-radius:14px;padding:13px 16px}
 .mealOutput p{display:flex;align-items:center;justify-content:space-between;font-size:19px;gap:4px;font-weight:600}
-.mealOutput p+p{border-top:1px solid #cee3d7;color:#075839}
-.mealOutput strong{font-size:31px;letter-spacing:-1px;font-variant-numeric:tabular-nums}
-.mealOutput p+p strong{font-size:39px}
+.mealOutput strong{color:#075839;font-size:39px;letter-spacing:-1px;font-variant-numeric:tabular-nums}
 .mealOutput small{display:block;font-size:16px;color:#365e4c}
 .mealOutput small:last-child{text-align:right}
 .simpleGrid summary{cursor:pointer;padding:14px 0 2px;color:#195944;font-weight:700;min-height:44px;font-size:17px}
@@ -108,7 +106,11 @@
 .simpleGrid label span{margin:0 0 0 auto;width:46%}
 .simpleGrid input{font-size:23px;min-height:48px;padding:6px}
 .mealOutput{margin-top:12px;padding:10px 14px}
-.mealOutput strong{font-size:26px}
-.mealOutput p+p strong{font-size:32px}
+.mealOutput strong{font-size:32px}
 .simpleMeals>p{font-size:16px}
 }
+
+.kintro .dated{position:static;display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.kintro .dated button{padding:10px 16px;line-height:1.4;white-space:nowrap}
+.kintro .dated span{display:block;font-weight:600;font-size:17px}
+@media(max-width:800px){.kintro .dated{width:100%;margin-top:8px}.kintro .dated button{padding:6px}.kintro h1{line-height:1.35;letter-spacing:-1px}}

@@ -43,7 +43,18 @@ const pilotMenus:Record<string,string[]>={
     "차조밥 · 전복살미역국 · 고추장멸치볶음 · 훈제오리양배추볶음 · 보쌈김치 · 사과 · 고칼슘글레이즈츄잉도넛",
     "흑미밥 · 팽이미소장국 · 치커리무침 · 로제감자옹떡 · 간장파닭강정 · 깍두기 · 한라봉",
     "닭가슴살카레볶음밥 · 부대햄볶음 · 미니새송이버섯조림 · 분식집떡꼬치 · 오이소박이 · 자오복주스"
-  ]
+  ],
+  "2026-12-19":[
+    "친환경백미밥 · 원조장터순대국밥 · 양파어묵볼조림 · 연두부&간장 · 배추김치 · 방울토마토 · 꿀고구마파이",
+    "친환경찰보리밥 · 강릉짬뽕순두부 · 모듬열대과일 · 토마토달걀볶음 · 누룽지찹쌀꿔바로우 · 배추김치",
+    "칼슘기장밥 · 아욱된장국 · 시금치무침 · 단호박고로케&할리피뇨갈릭마요 · 고추장삼겹살 · 배추김치"
+  ],
+  "2026-12-20":[
+    "소고기야채죽 · 톡톡토네이도소시지 · 깍두기 · 귤 · 원조감자빵 · 첵스초코&우유",
+    "친환경백미밥 · 낙지수제비국 · 도토리묵무침 · 백고추등심잡채&꽃빵 · 배추김치 · 가마보꼬야채어묵바",
+    "흑미밥 · 쇠고기배추국 · 마라로제찜닭 · 대파고기만두 · 리코타황도샐러드 · 배추김치"
+  ],
+  "2026-12-21":["친환경찰보리밥 · 경상도식소고기뭇국 · 수제건파래볶음 · 숙주돼지고기볶음 · 배추김치 · 사과 · 잔망루피초코링요거트"]
 };
 // Pilot assumptions: whole-school counts per meal, not percentages.
 function pilotStore(score:number|undefined,dinner:boolean){
@@ -97,6 +108,7 @@ const APRIL_WASTE_KG = 4380;
 const num = (v: string, min = 0) => Math.max(min, Number(v) || 0);
 const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
 const dow = (s: string) => new Date(`${s}T00:00:00Z`).getUTCDay();
+const monthDay=(d:string)=>Number(d.slice(5,7))+"월 "+Number(d.slice(8,10))+"일";
 const label = (s: string) => (s ? `${Number(s.slice(5, 7))}/${Number(s.slice(8, 10))} (${WEEK[dow(s)]})` : "");
 const isWeekend = (s: string) => !!s && (dow(s) === 0 || dow(s) === 6);
 const fmt = (n: number, d = 0) => n.toLocaleString("ko-KR", { maximumFractionDigits: d, minimumFractionDigits: d });
@@ -166,7 +178,7 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
     return ()=>clearInterval(timer);
   },[]);
   const {value:settings,set:setSettings,panel,loaded}=useTeam<Settings>(teamId,"prep",DEFAULT_SETTINGS);
-  const [selected,pick]=useState(pilot&&!practice&&pilotDays[today]?"오늘":"내일");
+  const [selected,pick]=useState(pilot&&!practice&&pilotMenus[today]?"오늘":"내일");
   const date=selected==="내일"?koreanDate(1):selected==="오늘"?today:selected;
   const mode=pilot&&!practice?{mode:"pilot",badge:"한일고 시범 운영",key:"hanil-pilot:conditions",info:"이 기기의 현재 브라우저에만 저장됩니다."}:kitchenMode(teamId,kitchen,practice);
   const key=mode.key;
@@ -265,7 +277,7 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
   const title=day.date===today?"오늘":day.date===koreanDate(1)?"내일":label(day.date);
   const bar=kitchen && <div className="kbar">
     <div><i aria-hidden="true"/>급식 NEXT</div>
-    <button data-tour={history?"back":"history"} aria-pressed={history} onClick={()=>showHistory(!history)}>{history?"준비량 보기":"급식 기록"}</button>
+    <button data-tour={history?"back":"history"} aria-pressed={history} onClick={()=>showHistory(!history)}>{history?(pilot?"예상 식수 보기":"준비량 보기"):"급식 기록"}</button>
     {!practice&&<GuideButton topic={history?"급식 기록":"준비량 계산"} first/>}{open&&<button data-tour="manage" onClick={()=>open?.("관리")}>{teamId?"전체 메뉴":"로그인"}</button>}
   </div>;
   if(teamId&&!loaded)return <main className="khome">{bar}{panel}</main>;
@@ -286,12 +298,11 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
       <div className="kintro">
         <div><p className="kidentity"><b data-mode={mode.mode}>{mode.badge}</b>
           {pilot?"실측 검증 전 추정치":practice?mode.info:teamId?(kitchen??"우리 학교")+" · 예측값 · 실제 식수 기록이 아닙니다":kitchen?kitchen+" · 시범 예측 · 실제 학교 기록이 아닙니다":"데모 화면 · 입력값은 이 브라우저에만 저장됩니다"}</p>
-          <p>{day.date.replaceAll("-",".")} ({WEEK[dow(day.date)]})</p>
-        <h1>{title} 식수 예측</h1></div>
-        <div className="kdays">{["오늘","내일"].map(t=><button data-tour={t} key={t} aria-pressed={title===t} onClick={()=>{pick(t);status("")}}>{t}</button>)}</div>
+        <h1>{monthDay(day.date)} ({WEEK[dow(day.date)]}) 식수 예측</h1></div>
+        <div className="kdays dated">{["오늘","내일"].map(t=><button data-tour={t} key={t} aria-pressed={title===t} onClick={()=>{pick(t);status("")}}>{t} <span>{monthDay(t==="오늘"?today:koreanDate(1))}</span></button>)}</div>
       </div>
       {pilot?<section className="simpleMeals" aria-label="급식 대상 인원">
-        {today<"2026-12-17"&&<div className="trialDates">{Object.keys(pilotDays).map(d=><button key={d} aria-pressed={date===d} onClick={()=>{pick(d);status("")}}>12/{d.slice(-2)} 시범</button>)}</div>}
+        {today<="2026-12-21"&&<div className="trialDates" style={{flexWrap:"wrap"}}>{Object.keys(pilotMenus).filter(d=>d!==today&&d!==koreanDate(1)).map(d=><button key={d} aria-pressed={date===d} onClick={()=>{pick(d);status("")}}>{monthDay(d)}</button>)}</div>}
         <h2>귀가·결석자를 뺀 인원을 입력하세요</h2>
         <p>축구·매점 인원은 따로 빼지 마세요. 입력하면 바로 계산돼요.</p>
         <div className="simpleGrid">{[1,2,0].map(i=>{
@@ -303,12 +314,8 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
               onChange={e=>change({[`plan${m}`]:e.target.value===""?undefined:Math.max(0,Math.min(9999,Math.round(Number(e.target.value))))})}/> 명</span>
             </label>
             <div className="mealOutput" data-tour={m+"결과"} aria-live="polite">
-              <small>{direct?"입력한 인원 기준":"임시 인원 기준"} · {r.basis}명</small>
-              {r.basis===0?<p>급식 없음</p>:<>
-                <p>예상 식수 <span><strong>{fmt(r.expected)}</strong> 명</span></p>
-                <p>준비량 <span><strong>{fmt(r.prepare)}</strong> 인분</span></p>
-                <small>여유 {r.buffer}인분 포함</small>
-              </>}
+              <small>{direct?"입력한 인원 기준":"임시 인원 기준"}</small>
+              {r.basis===0?<p>급식 없음</p>:<p>예상 식수 <span><strong>{fmt(r.expected)}</strong> 명</span></p>}
             </div>
             <details><summary data-tour={m+"근거"}>식단과 계산 근거</summary>
               <p>{menuFor(i)||"식단 미확인"}</p>
@@ -337,7 +344,7 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
           <p>나이스 일정: {auto?.schedule||"미확인"} · 적용: {(input.event??auto?.event)||"일반"}</p>
           {MEALS.map((m,i)=><p key={m}>{m} · {menuFor(i)||"식단 미확인"}</p>)}
           <p>식단은 확인용입니다. 조회되지 않아도 급식이 없는 것으로 처리하지 않습니다. 휴업·귀성은 계획 인원을 확인하세요.</p></>}
-          {preset&&<p>자동 조회가 안 된 끼니는 한일리안 식단표 기준입니다. 알레르기 번호는 생략했습니다.</p>}
+          {pilot&&pilotMenus[date]&&<p>자동 조회가 안 된 끼니는 한일리안 식단표 기준입니다. 알레르기 번호는 생략했습니다.</p>}
           {preset&&<p>축구 예약: 점심 {day.lunchGames}건 · 저녁 {day.dinnerGames}건 / 참고 매출 {day.store}%</p>}
           <h2>실측 보정과 오차</h2>
           {MEALS.map((m,i)=><p key={m}>{m} · {models[i].n}건 · {models[i].mae===null?"검증 대기":"참여율 모형 평균 절대오차 "+fmt(models[i].mae!,1)+"명 ("+models[i].tests+"건)"}</p>)}
@@ -373,7 +380,7 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
           <span role="status">{saved}</span>
         </section>
       </details>
-      <details className="kfold"><summary data-tour="math">계산 내역과 기준</summary>
+      {!pilot&&<details className="kfold"><summary data-tour="math">계산 내역과 기준</summary>
       {panel}
       <section className="prep-result">
         <div data-tour="total" className="prep-head">
@@ -582,7 +589,7 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
         <p className="muted-copy">
           계획 식수는 화면에 표시된 끼니별 기준값, 경기당 결식 인원은 팀 추정값, {pilot?"매점 대체 인원은 실측 검증 전입니다.":<>매점 저녁 결식 {settings.storeSkipAt100}명은 임시 가정값입니다.</>} 실측 보정 시 기존 계산은 보정 전 기준입니다.</p>
       </section>
-      </details>
+      </details>}
       </div>
     </div>
   );
