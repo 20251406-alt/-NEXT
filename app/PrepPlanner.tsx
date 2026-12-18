@@ -307,6 +307,14 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
         <p>축구·매점 인원은 따로 빼지 마세요. 입력하면 바로 계산돼요.</p>
         <div className="simpleGrid">{[1,2,0].map(i=>{
           const r=rows[i],m=r.meal;
+          if(m==="아침")return <article key={m}>
+            <h2>아침</h2>
+            <div className="mealOutput" style={{marginTop:16}}>
+              <b>아침 식수는 아직 예측하지 않습니다.</b>
+              <small>아침은 식사 여부가 날마다 달라, 현재 자료로는 인원을 예측하기 어렵습니다.</small>
+            </div>
+            <details><summary>아침 식단 보기</summary><p>{menuFor(i)||"식단 미확인"}</p></details>
+          </article>;
           const direct=input[`plan${m}`]!==undefined;
           return <article key={m}>
             <label><b>{m}</b> 대상 인원
@@ -320,7 +328,7 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
             <details><summary data-tour={m+"근거"}>식단과 계산 근거</summary>
               <p>{menuFor(i)||"식단 미확인"}</p>
               {r.pref!==null&&<p>선호도 {r.pref} / 5점</p>}
-              <p>{reason(r,m==="아침"&&(direct||input.아침===undefined),models[i].rate===null?0:models[i].n)}</p>
+              <p>{reason(r,false,models[i].rate===null?0:models[i].n)}</p>
               {preset&&!direct&&<p>고3 약 {cohort}명 중 {remaining}명 잔류 가정{input.seniors===undefined&&<> · 20~30명 잔류 시 예상 식수 {estimate(m,i,20).expected}~{estimate(m,i,30).expected}명</>}</p>}
             </details>
           </article>
@@ -347,7 +355,7 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
           {pilot&&pilotMenus[date]&&<p>자동 조회가 안 된 끼니는 한일리안 식단표 기준입니다. 알레르기 번호는 생략했습니다.</p>}
           {preset&&<p>축구 예약: 점심 {day.lunchGames}건 · 저녁 {day.dinnerGames}건 / 참고 매출 {day.store}%</p>}
           <h2>실측 보정과 오차</h2>
-          {MEALS.map((m,i)=><p key={m}>{m} · {models[i].n}건 · {models[i].mae===null?"검증 대기":"참여율 모형 평균 절대오차 "+fmt(models[i].mae!,1)+"명 ("+models[i].tests+"건)"}</p>)}
+          {MEALS.map((m,i)=>pilot&&i===0?null:<p key={m}>{m} · {models[i].n}건 · {models[i].mae===null?"검증 대기":"참여율 모형 평균 절대오차 "+fmt(models[i].mae!,1)+"명 ("+models[i].tests+"건)"}</p>)}
           <p>오늘과 예측일 이전의 실제 인원 1명~계획 인원 기록만 사용합니다. 같은 끼니의 중복 날짜는 제외합니다. 5건부터 최근 참여율을 기존 추정에 섞습니다. 오차는 각 날짜 이전 기록으로 계산한 참여율 모형 기준이며 최종 혼합 예측의 오차는 아닙니다.</p>
         </section></details>
       <details className="kfold"><summary data-tour="conditions">{pilot?"추가 설정 · 일정과 예약":"일정·현재 정보 입력"}</summary>
@@ -371,7 +379,7 @@ export function PrepPlanner({pilot,practice,teamId,kitchen,open,records,syncing,
           {pilot&&<p>매점 대체 인원은 전교생 기준 시범 추정입니다. 선호도가 낮을수록 점심 3~10명, 저녁 7~20명으로 가정합니다. 선호도 미입력 시 점심 7명, 저녁 13명입니다. 직접 입력한 인원이 우선하며 매출은 참고용입니다. 간식 구매는 제외하세요.</p>}
           {preset&&<p>4월 아침 계획 378명을 세 학년으로 나눠 고3을 약 126명으로 추정했습니다. 고3 귀가자는 다시 빼지 마세요. 끼니별 계획을 입력하면 그 인원을 그대로 씁니다.</p>}
           <p>외출·귀성·늦잠 등으로 빠질 인원만 입력하세요. 운동장·매점과 중복 제외하지 마세요. 급식이 없으면 계획을 0으로 설정하세요.</p>
-          {MEALS.map(m=><div className="form-grid three" key={m}>
+          {MEALS.filter(m=>!pilot||m!=="아침").map(m=><div className="form-grid three" key={m}>
             {!pilot&&field(`plan${m}`,m+" 계획 (명)",String(adjusted(m,remaining)),9999)}
             {pilot&&input[`plan${m}`]!==undefined?<p>{m} 대상 인원 직접 입력 · 추가 결석 차감 없음</p>:field(m,m+" 빠질 인원 (명)","미확인 · 차감 없음",9999)}
             {field(`pref${m}`,m+" 메뉴 선호도 (5점)","선택 · 0~5점",5,0.01)}
